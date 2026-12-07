@@ -40,7 +40,8 @@ use phpseclib4\Exception\{
     BadConfigurationException as BadConfigurationExceptionNew,
     BadMethodCallException,
     InvalidArgumentException,
-    NoKeyLoadedException as NoKeyLoadedExceptionNew
+    NoKeyLoadedException as NoKeyLoadedExceptionNew,
+    PasswordNeededException
 };
 
 /**
@@ -64,8 +65,9 @@ abstract class DSA extends AsymmetricKey
             $name = 'toArray';
             $args = [];
         }
+        $emptyPassword = $this->preparePassword($name, $args);
         try {
-            $result = $this->key->$name(...$args);
+            $result = $this->keyForCall($name, $args)->$name(...$args);
         } catch (BadConfigurationExceptionNew $e) {
             throw new BadConfigurationException($e->getMessage());
         }
@@ -77,6 +79,7 @@ abstract class DSA extends AsymmetricKey
                 DSANew\PublicKey::class => new PublicKey()
             };
             $temp->key = $result;
+            $temp->emptyPassword = $emptyPassword;
             return $temp;
         }
         // this bit is needed for PublicKey::getHash(), PrivateKey::getHash(), etc.
@@ -98,7 +101,8 @@ abstract class DSA extends AsymmetricKey
         }
         try {
             $result = DSANew::$name(...$args);
-        } catch (NoKeyLoadedExceptionNew $e) {
+        } catch (NoKeyLoadedExceptionNew | PasswordNeededException $e) {
+            // v3 throws NoKeyLoadedException when a key is encrypted and no password (or the wrong one) is given
             throw new NoKeyLoadedException($e->getMessage());
         } catch (BadMethodCallException $e) {
             throw new \RuntimeException($e->getMessage());

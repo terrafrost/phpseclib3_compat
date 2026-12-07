@@ -36,14 +36,17 @@ use phpseclib3\Exception\{
     NoKeyLoadedException,
     UnsupportedAlgorithmException,
     UnsupportedCurveException,
+    UnsupportedFormatException,
     UnsupportedOperationException
 };
 use phpseclib4\Crypt\{Hash as Hash2, EC as EC2};
 use phpseclib4\Exception\{
     BadConfigurationException as BadConfigurationExceptionNew,
     BadMethodCallException,
+    InvalidArgumentException,
     LengthException,
     NoKeyLoadedException as NoKeyLoadedExceptionNew,
+    PasswordNeededException,
     ResourceLimitException,
     UnexpectedValueException,
     UnsupportedCurveException as UnsupportedCurveExceptionNew
@@ -70,8 +73,9 @@ abstract class EC extends AsymmetricKey
 
     public function __call(string $name, array $args): mixed
     {
+        $emptyPassword = $this->preparePassword($name, $args);
         try {
-            $result = $this->key->$name(...$args);
+            $result = $this->keyForCall($name, $args)->$name(...$args);
         } catch (BadMethodCallException $e) {
             throw match ($name) {
                 'withHash' => new UnsupportedAlgorithmException($e->getMessage()),
@@ -81,8 +85,13 @@ abstract class EC extends AsymmetricKey
             };
         } catch (LengthException $e) {
             throw new \LengthException($e->getMessage());
+        } catch (InvalidArgumentException $e) {
+            // eg. trying to save a libsodium or MontgomeryPrivate key with a password
+            if ($name === 'toString') {
+                throw new UnsupportedFormatException($e->getMessage());
+            }
+            throw $e;
         }
-        $result = $this->key->$name(...$args);
         if ($result instanceof EC2) {
             $temp = match ($result::class) {
                 // needed for EC::getParameters()
@@ -92,6 +101,7 @@ abstract class EC extends AsymmetricKey
                 EC2\PublicKey::class => new EC\PublicKey()
             };
             $temp->key = $result;
+            $temp->emptyPassword = $emptyPassword;
             return $temp;
         }
         // this bit is needed for PublicKey::getHash(), PrivateKey::getHash(), etc.
@@ -108,7 +118,8 @@ abstract class EC extends AsymmetricKey
         }
         try {
             $result = EC2::$name(...$args);
-        } catch (NoKeyLoadedExceptionNew $e) {
+        } catch (NoKeyLoadedExceptionNew | PasswordNeededException $e) {
+            // v3 throws NoKeyLoadedException when a key is encrypted and no password (or the wrong one) is given
             throw new NoKeyLoadedException($e->getMessage());
         } catch (BadMethodCallException $e) {
             throw new \RuntimeException($e->getMessage());

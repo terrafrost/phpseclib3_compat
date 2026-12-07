@@ -25,6 +25,11 @@
 
 namespace phpseclib3\Math;
 
+use phpseclib3\Exception\DivisionByZeroException;
+use phpseclib4\Exception\{
+    DivisionByZeroException as DivisionByZeroExceptionNew,
+    InvalidArgumentException
+};
 use phpseclib4\Math\BigInteger as BigIntegerNew;
 use phpseclib4\Math\BigInteger\Engines\Engine;
 
@@ -151,7 +156,14 @@ class BigInteger implements \JsonSerializable
      */
     public function __call(string $name, array $args): mixed
     {
-        return self::wrap($this->value->$name(...self::unwrap($args)));
+        try {
+            return self::wrap($this->value->$name(...self::unwrap($args)));
+        } catch (DivisionByZeroExceptionNew $e) {
+            // eg. division by zero or a modulus of zero
+            throw new DivisionByZeroException($e->getMessage());
+        } catch (InvalidArgumentException $e) {
+            throw new \InvalidArgumentException($e->getMessage());
+        }
     }
 
     /**
@@ -161,7 +173,14 @@ class BigInteger implements \JsonSerializable
      */
     public static function __callStatic(string $name, array $args): mixed
     {
-        return self::wrap(BigIntegerNew::$name(...self::unwrap($args)));
+        try {
+            return self::wrap(BigIntegerNew::$name(...self::unwrap($args)));
+        } catch (DivisionByZeroExceptionNew $e) {
+            throw new DivisionByZeroException($e->getMessage());
+        } catch (InvalidArgumentException $e) {
+            // eg. scan1divide(0)
+            throw new \InvalidArgumentException($e->getMessage());
+        }
     }
 
     /**

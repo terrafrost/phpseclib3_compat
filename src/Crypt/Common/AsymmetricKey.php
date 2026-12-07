@@ -38,4 +38,41 @@ use phpseclib3\Crypt\Hash;
  */
 abstract class AsymmetricKey
 {
+    /**
+     * Was the password set to ''?
+     *
+     * In v3, false, null and '' all mean "no password", except for PuTTY keys, where '' is a password. v4 treats ''
+     * as a password for every format so '' is passed to v4 as null and this is used to restore v3's PuTTY behavior
+     */
+    protected bool $emptyPassword = false;
+
+    /**
+     * Converts v3 "no password" values passed to withPassword() to v4's
+     *
+     * Returns the value $emptyPassword should have for the key that's returned
+     */
+    protected function preparePassword(string $name, array &$args): bool
+    {
+        if ($name !== 'withPassword') {
+            return $this->emptyPassword;
+        }
+        $key = array_key_first($args);
+        $password = isset($key) ? $args[$key] : false;
+        if ($password === false || $password === null || $password === '') {
+            $args = [null];
+        }
+        return $password === '';
+    }
+
+    /**
+     * Returns the v4 key a call should be passed through to
+     */
+    protected function keyForCall(string $name, array $args): object
+    {
+        $type = $args[array_key_first($args)] ?? null;
+        if ($name === 'toString' && $this->emptyPassword && is_string($type) && strtolower($type) === 'putty') {
+            return $this->key->withPassword('');
+        }
+        return $this->key;
+    }
 }

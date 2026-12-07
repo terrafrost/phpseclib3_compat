@@ -72,6 +72,7 @@ use phpseclib4\Exception\{
     InvalidStateException,
     KeyConstraintException,
     NoKeyLoadedException as NoKeyLoadedExceptionNew,
+    PasswordNeededException,
     UnsupportedAlgorithmException as UnsupportedAlgorithmExceptionNew
 };
 use phpseclib4\Math\BigInteger as NewBigInteger;
@@ -172,9 +173,14 @@ abstract class RSA extends AsymmetricKey
     public function __call(string $name, array $args): mixed
     {
         if ($name === 'toString' && $args[0] === 'Raw') {
+            // v4 doesn't support saving keys as Raw - toArray() replaces that
+            if ($this->key instanceof RSA2\PrivateKey && $this->key->hasPassword()) {
+                throw new UnsupportedFormatException('Raw private keys do not support encryption');
+            }
             $name = 'toArray';
             $args = [];
         }
+        $emptyPassword = $this->preparePassword($name, $args);
         $newPadding = $this->origPadding;
         if ($name === 'withPadding') {
             $encryptionMask = self::ENCRYPTION_OAEP | self::ENCRYPTION_PKCS1 | self::ENCRYPTION_NONE;
@@ -195,7 +201,7 @@ abstract class RSA extends AsymmetricKey
         }
 
         try {
-            $result = $this->key->$name(...$args);
+            $result = $this->keyForCall($name, $args)->$name(...$args);
         } catch (UnsupportedAlgorithmExceptionNew $e) {
             throw new UnsupportedAlgorithmException($e->getMessage());
         } catch (InconsistentSetupException $e) {
@@ -215,6 +221,7 @@ abstract class RSA extends AsymmetricKey
             };
             $temp->key = $result;
             $temp->origPadding = $newPadding;
+            $temp->emptyPassword = $emptyPassword;
             return $temp;
         }
         // this bit is needed for PublicKey::getHash(), PrivateKey::getHash(), etc.
@@ -234,7 +241,8 @@ abstract class RSA extends AsymmetricKey
         }
         try {
             $result = RSA2::$name(...$args);
-        } catch (NoKeyLoadedExceptionNew $e) {
+        } catch (NoKeyLoadedExceptionNew | PasswordNeededException $e) {
+            // v3 throws NoKeyLoadedException when a key is encrypted and no password (or the wrong one) is given
             throw new NoKeyLoadedException($e->getMessage());
         } catch (BadMethodCallException $e) {
             throw new \RuntimeException($e->getMessage());
