@@ -112,7 +112,7 @@ class Rijndael extends BlockCipher
     {
         $arg = $args[array_key_first($args)] ?? null;
         try {
-            $result = $this->cipher->$name(...$args);
+            $result = self::engineResult($name, $this->cipher->$name(...self::engineArgs($name, $args)));
         } catch (LengthException $e) {
             // v4 uses LengthException for unsupported key / block / IV sizes (v3: \LengthException), for keys that
             // conflict with an earlier setKeyLength() / setKey() call (v3: InconsistentSetupException) and for IVs

@@ -98,7 +98,7 @@ class RC2 extends BlockCipher
 
         $arg = $args[array_key_first($args)] ?? null;
         try {
-            return $this->cipher->$name(...$args);
+            return self::engineResult($name, $this->cipher->$name(...self::engineArgs($name, $args)));
         } catch (LengthException $e) {
             // RC2 doesn't check for conflicts between setKey() and setKeyLength() so, unlike other ciphers, these
             // are always unsupported key / key length / IV sizes

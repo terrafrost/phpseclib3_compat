@@ -88,7 +88,7 @@ class Twofish extends BlockCipher
     public function __call(string $name, array $args): mixed
     {
         try {
-            return $this->cipher->$name(...$args);
+            return self::engineResult($name, $this->cipher->$name(...self::engineArgs($name, $args)));
         } catch (LengthException $e) {
             // v4 uses LengthException for both unsupported key sizes (v3: \LengthException) and for keys that
             // conflict with an earlier setKeyLength() / setKey() call (v3: InconsistentSetupException). Twofish

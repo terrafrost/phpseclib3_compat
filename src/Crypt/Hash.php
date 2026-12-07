@@ -31,39 +31,100 @@
 
 namespace phpseclib3\Crypt;
 
-use phpseclib4\Crypt\Hash as Hash2;
+use phpseclib3\Exception\{
+    InsufficientSetupException,
+    UnsupportedAlgorithmException
+};
+use phpseclib4\Crypt\Hash as HashNew;
+use phpseclib4\Exception\{
+    BadMethodCallException,
+    InvalidStateException,
+    LengthException,
+    UnexpectedValueException,
+    UnsupportedAlgorithmException as UnsupportedAlgorithmExceptionNew,
+    UnsupportedValueException
+};
 
 /**
- * We can't extend Hash2 because of stuff like setNonce() and setKey() which, in phpseclib 4, accepts
+ * We can't extend HashNew because of stuff like setNonce() and setKey() which, in phpseclib 4, accepts
  * ?string, whereas in phpseclib 3 it accepted string|false.
  *
  * @author Jim Wigginton <terrafrost@php.net>
  * @author Andreas Fischer <bantu@phpbb.com>
  * @method int getLength()
  * @method int getLengthInBytes()
+ * @method int getBlockLength()
  * @method int getBlockLengthInBytes()
- * @method void setPassword(string $password, string $salt, int $iterationCount)
  * @method void setHash(string $hash)
- * @method void setKey(string|false $key)
- * @method void setNonce(string|false $nonce)
+ * @method void setKey(string|false $key = false)
+ * @method void setNonce(string|false $nonce = false)
  * @method string getHash()
- * @method string hash(string|resource $text)
+ * @method string hash(string $text)
  */
 class Hash
 {
-    private Hash2 $hash;
+    private HashNew $hash;
 
     public function __construct(string $hash = 'sha256')
     {
-        $this->hash = new Hash2($hash);
+        try {
+            $this->hash = new HashNew($hash);
+        } catch (UnsupportedAlgorithmExceptionNew $e) {
+            throw new UnsupportedAlgorithmException($e->getMessage());
+        }
     }
 
+    /**
+     * Passes calls through to phpseclib4\Crypt\Hash, converting phpseclib 4 exceptions to phpseclib 3 exceptions
+     *
+     * BadMethodCallException extends InvalidStateException so it needs to be caught before InvalidStateException is
+     */
     public function __call(string $name, array $args): mixed
     {
-        if (in_array($name, ['setKey, setNonce']) && $args[0] === false) {
-            $args[0] = null;
+        $key = array_key_first($args);
+        switch ($name) {
+            case 'setKey':
+            case 'setNonce':
+                // in v3 false (the default) unsets the key / nonce; in v4 null does
+                if (isset($key) && $args[$key] === false) {
+                    $args[$key] = null;
+                }
+                break;
+            case 'hash':
+                // v3 converted scalars (and objects with __toString()) to strings. v4 accepts strings and
+                // resources and throws an UnexpectedValueException for everything else
+                if (isset($key) && !is_string($args[$key]) && !is_resource($args[$key])) {
+                    $text = $args[$key];
+                    if (!is_scalar($text) && !is_null($text) && !$text instanceof \Stringable) {
+                        throw new \TypeError('phpseclib3\Crypt\Hash::hash(): Argument #1 ($text) must be of type string, ' . get_debug_type($text) . ' given');
+                    }
+                    $args[$key] = (string) $text;
+                }
         }
-        $result = $this->hash->$name(...$args);
-        return $result;
+
+        try {
+            return $this->hash->$name(...$args);
+        } catch (UnsupportedAlgorithmExceptionNew $e) {
+            throw new UnsupportedAlgorithmException($e->getMessage());
+        } catch (LengthException $e) {
+            // eg. aes_cmac / umac keys that aren't 16 bytes long or nonces that aren't between 1 and 16 bytes long
+            throw new \LengthException($e->getMessage());
+        } catch (BadMethodCallException $e) {
+            throw new \BadMethodCallException($e->getMessage());
+        } catch (InvalidStateException $e) {
+            // eg. aes_cmac / umac without a key or umac without a nonce
+            throw new InsufficientSetupException($e->getMessage());
+        } catch (UnexpectedValueException | UnsupportedValueException $e) {
+            // eg. aes_cmac / umac with a resource, which v3 doesn't support at all
+            throw new \UnexpectedValueException($e->getMessage());
+        }
+    }
+
+    /**
+     *  __toString() magic method
+     */
+    public function __toString(): string
+    {
+        return $this->hash->getHash();
     }
 }

@@ -105,7 +105,7 @@ class Blowfish extends BlockCipher
     {
         $arg = $args[array_key_first($args)] ?? null;
         try {
-            return $this->cipher->$name(...$args);
+            return self::engineResult($name, $this->cipher->$name(...self::engineArgs($name, $args)));
         } catch (LengthException $e) {
             // v4 uses LengthException both for unsupported key lengths (v3: \LengthException) and for keys that
             // conflict with an earlier setKeyLength() / setKey() call (v3: InconsistentSetupException). Blowfish

@@ -47,6 +47,16 @@ abstract class AsymmetricKey
     protected bool $emptyPassword = false;
 
     /**
+     * Returns the phpseclib 4 key this object wraps
+     *
+     * Needed when one type of key has to be passed to another class, eg. EC keys being passed to DH::computeSecret()
+     */
+    public function toNew(): \phpseclib4\Crypt\Common\AsymmetricKey
+    {
+        return $this->key;
+    }
+
+    /**
      * Converts v3 "no password" values passed to withPassword() to v4's
      *
      * Returns the value $emptyPassword should have for the key that's returned

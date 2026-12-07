@@ -38,4 +38,35 @@ abstract class SymmetricKey
     public const ENGINE_OPENSSL = 4;
     public const ENGINE_LIBSODIUM = 5;
     public const ENGINE_OPENSSL_GCM = 6;
+
+    /**
+     * Converts engine names passed to isValidEngine() / setPreferredEngine() to the ones v4 uses
+     *
+     * v4 renamed the "OpenSSL (GCM)" engine to "OpenSSL (AEAD)". v3 also accepted non-strings in
+     * setPreferredEngine(), treating them as an unknown engine, whereas v4 would throw a TypeError
+     */
+    protected static function engineArgs(string $name, array $args): array
+    {
+        if (!in_array($name, ['isValidEngine', 'setPreferredEngine'], true)) {
+            return $args;
+        }
+        $key = array_key_first($args);
+        if (!isset($key)) {
+            return $args;
+        }
+        if (!is_string($args[$key])) {
+            $args[$key] = '';
+        } elseif (strtolower($args[$key]) === 'openssl (gcm)') {
+            $args[$key] = 'OpenSSL (AEAD)';
+        }
+        return $args;
+    }
+
+    /**
+     * Converts engine names returned by getEngine() to the ones v3 uses
+     */
+    protected static function engineResult(string $name, mixed $result): mixed
+    {
+        return $name === 'getEngine' && $result === 'OpenSSL (AEAD)' ? 'OpenSSL (GCM)' : $result;
+    }
 }
