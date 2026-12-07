@@ -38,6 +38,8 @@ jobs:
             rm tests/Unit/File/ANSITest.php
             rm tests/Unit/File/ASN1Test.php
             php .github/workflows/update.php
+      -   name: Use the latest phpseclib 4.0 branch
+          run: composer require --no-update phpseclib/phpseclib:4.0.x-dev
       -   name: Composer Install
           run: composer install --classmap-authoritative --no-interaction
       -   name: Make Tests Compatiable With PHPUnit 7+
