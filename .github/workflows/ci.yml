@@ -23,8 +23,7 @@ jobs:
           run: |
             git clone -b 3.0 --single-branch https://github.com/phpseclib/phpseclib.git temp
             mv temp/tests tests
-            rm -rf tests/Functional
-            rm -rf tests/Unit/Net
+            rm tests/Unit/Net/SFTPUnitTest.php
             rm tests/Unit/Math/BigInteger/BCMathTest.php
             rm tests/Unit/Math/BigInteger/GMPTest.php
             rm tests/Unit/Math/BigInteger/PHP32Test.php
