@@ -64,7 +64,7 @@ use phpseclib4\Net\SSH2 as SSH2New;
  * phpseclib 4's SSH2 can't be extended because many of its methods have return types (eg. void) that are
  * incompatible with phpseclib 3's (eg. bool) so this wraps it instead.
  *
- * @author  Jim Wigginton <terrafrost@php.net>
+ * @author Jim Wigginton <terrafrost@php.net>
  * @method bool isConnected(int $level = 0)
  * @method bool isAuthenticated()
  * @method bool ping()
@@ -82,21 +82,6 @@ use phpseclib4\Net\SSH2 as SSH2New;
  */
 class SSH2
 {
-    // Execution Bitmap Masks
-    public const MASK_CONSTRUCTOR   = 0x00000001;
-    public const MASK_CONNECTED     = 0x00000002;
-    public const MASK_LOGIN_REQ     = 0x00000004;
-    public const MASK_LOGIN         = 0x00000008;
-    public const MASK_SHELL         = 0x00000010;
-    public const MASK_DISCONNECT    = 0x00000020;
-
-    // Channel constants
-    public const CHANNEL_EXEC          = 1; // PuTTY uses 0x100
-    public const CHANNEL_SHELL         = 2;
-    public const CHANNEL_SUBSYSTEM     = 3;
-    public const CHANNEL_AGENT_FORWARD = 4;
-    public const CHANNEL_KEEP_ALIVE    = 5;
-
     // Logging constants
     public const LOG_SIMPLE = 1;
     public const LOG_COMPLEX = 2;
@@ -110,11 +95,6 @@ class SSH2
     public const READ_SIMPLE = 1;
     public const READ_REGEX = 2;
     public const READ_NEXT = 3;
-
-    // Compression constants
-    public const NET_SSH2_COMPRESSION_NONE = 1;
-    public const NET_SSH2_COMPRESSION_ZLIB = 2;
-    public const NET_SSH2_COMPRESSION_ZLIB_AT_OPENSSH = 3;
 
     /**
      * The phpseclib 4 object calls are passed through to
@@ -131,19 +111,6 @@ class SSH2
      */
     protected array $errors = [];
 
-    private string $resourceId;
-
-    /**
-     * @var array<string, \WeakReference<SSH2>>
-     */
-    private static array $connections = [];
-
-    private static array $message_numbers = [];
-    private static array $disconnect_reasons = [];
-    private static array $channel_open_failure_reasons = [];
-    private static array $terminal_modes = [];
-    private static array $channel_extended_data_type_codes = [];
-
     /**
      * Default Constructor.
      *
@@ -151,11 +118,6 @@ class SSH2
      */
     public function __construct($host, int $port = 22, int $timeout = 10)
     {
-        self::defineConstants();
-
-        $this->resourceId = '{' . bin2hex(random_bytes(16)) . '}';
-        self::$connections[$this->resourceId] = \WeakReference::create($this);
-
         $this->ssh = $this->createConnection($host, $port, $timeout);
     }
 
@@ -175,114 +137,6 @@ class SSH2
     public function toNew(): SSH2New
     {
         return $this->ssh;
-    }
-
-    /**
-     * Defines the NET_SSH2_* constants, like phpseclib 3 does
-     */
-    private static function defineConstants(): void
-    {
-        if (empty(self::$message_numbers)) {
-            self::$message_numbers = [
-                1 => 'NET_SSH2_MSG_DISCONNECT',
-                2 => 'NET_SSH2_MSG_IGNORE',
-                3 => 'NET_SSH2_MSG_UNIMPLEMENTED',
-                4 => 'NET_SSH2_MSG_DEBUG',
-                5 => 'NET_SSH2_MSG_SERVICE_REQUEST',
-                6 => 'NET_SSH2_MSG_SERVICE_ACCEPT',
-                7 => 'NET_SSH2_MSG_EXT_INFO', // RFC 8308
-                20 => 'NET_SSH2_MSG_KEXINIT',
-                21 => 'NET_SSH2_MSG_NEWKEYS',
-                30 => 'NET_SSH2_MSG_KEXDH_INIT',
-                31 => 'NET_SSH2_MSG_KEXDH_REPLY',
-                50 => 'NET_SSH2_MSG_USERAUTH_REQUEST',
-                51 => 'NET_SSH2_MSG_USERAUTH_FAILURE',
-                52 => 'NET_SSH2_MSG_USERAUTH_SUCCESS',
-                53 => 'NET_SSH2_MSG_USERAUTH_BANNER',
-
-                80 => 'NET_SSH2_MSG_GLOBAL_REQUEST',
-                81 => 'NET_SSH2_MSG_REQUEST_SUCCESS',
-                82 => 'NET_SSH2_MSG_REQUEST_FAILURE',
-                90 => 'NET_SSH2_MSG_CHANNEL_OPEN',
-                91 => 'NET_SSH2_MSG_CHANNEL_OPEN_CONFIRMATION',
-                92 => 'NET_SSH2_MSG_CHANNEL_OPEN_FAILURE',
-                93 => 'NET_SSH2_MSG_CHANNEL_WINDOW_ADJUST',
-                94 => 'NET_SSH2_MSG_CHANNEL_DATA',
-                95 => 'NET_SSH2_MSG_CHANNEL_EXTENDED_DATA',
-                96 => 'NET_SSH2_MSG_CHANNEL_EOF',
-                97 => 'NET_SSH2_MSG_CHANNEL_CLOSE',
-                98 => 'NET_SSH2_MSG_CHANNEL_REQUEST',
-                99 => 'NET_SSH2_MSG_CHANNEL_SUCCESS',
-                100 => 'NET_SSH2_MSG_CHANNEL_FAILURE'
-            ];
-            self::$disconnect_reasons = [
-                1 => 'NET_SSH2_DISCONNECT_HOST_NOT_ALLOWED_TO_CONNECT',
-                2 => 'NET_SSH2_DISCONNECT_PROTOCOL_ERROR',
-                3 => 'NET_SSH2_DISCONNECT_KEY_EXCHANGE_FAILED',
-                4 => 'NET_SSH2_DISCONNECT_RESERVED',
-                5 => 'NET_SSH2_DISCONNECT_MAC_ERROR',
-                6 => 'NET_SSH2_DISCONNECT_COMPRESSION_ERROR',
-                7 => 'NET_SSH2_DISCONNECT_SERVICE_NOT_AVAILABLE',
-                8 => 'NET_SSH2_DISCONNECT_PROTOCOL_VERSION_NOT_SUPPORTED',
-                9 => 'NET_SSH2_DISCONNECT_HOST_KEY_NOT_VERIFIABLE',
-                10 => 'NET_SSH2_DISCONNECT_CONNECTION_LOST',
-                11 => 'NET_SSH2_DISCONNECT_BY_APPLICATION',
-                12 => 'NET_SSH2_DISCONNECT_TOO_MANY_CONNECTIONS',
-                13 => 'NET_SSH2_DISCONNECT_AUTH_CANCELLED_BY_USER',
-                14 => 'NET_SSH2_DISCONNECT_NO_MORE_AUTH_METHODS_AVAILABLE',
-                15 => 'NET_SSH2_DISCONNECT_ILLEGAL_USER_NAME'
-            ];
-            self::$channel_open_failure_reasons = [
-                1 => 'NET_SSH2_OPEN_ADMINISTRATIVELY_PROHIBITED'
-            ];
-            self::$terminal_modes = [
-                0 => 'NET_SSH2_TTY_OP_END'
-            ];
-            self::$channel_extended_data_type_codes = [
-                1 => 'NET_SSH2_EXTENDED_DATA_STDERR'
-            ];
-
-            self::define_array(
-                self::$message_numbers,
-                self::$disconnect_reasons,
-                self::$channel_open_failure_reasons,
-                self::$terminal_modes,
-                self::$channel_extended_data_type_codes,
-                [60 => 'NET_SSH2_MSG_USERAUTH_PASSWD_CHANGEREQ'],
-                [60 => 'NET_SSH2_MSG_USERAUTH_PK_OK'],
-                [60 => 'NET_SSH2_MSG_USERAUTH_INFO_REQUEST',
-                    61 => 'NET_SSH2_MSG_USERAUTH_INFO_RESPONSE'],
-                // RFC 4419 - diffie-hellman-group-exchange-sha{1,256}
-                [30 => 'NET_SSH2_MSG_KEXDH_GEX_REQUEST_OLD',
-                    31 => 'NET_SSH2_MSG_KEXDH_GEX_GROUP',
-                    32 => 'NET_SSH2_MSG_KEXDH_GEX_INIT',
-                    33 => 'NET_SSH2_MSG_KEXDH_GEX_REPLY',
-                    34 => 'NET_SSH2_MSG_KEXDH_GEX_REQUEST'],
-                // RFC 5656 - Elliptic Curves (for curve25519-sha256@libssh.org)
-                [30 => 'NET_SSH2_MSG_KEX_ECDH_INIT',
-                    31 => 'NET_SSH2_MSG_KEX_ECDH_REPLY']
-            );
-        }
-    }
-
-    /**
-     * Define Array
-     *
-     * Takes any number of arrays whose indices are integers and whose values are strings and defines a bunch of
-     * named constants from it, using the value as the name of the constant and the index as the value of the constant.
-     * If any of the constants that would be defined already exists, none of the constants will be defined.
-     */
-    protected static function define_array(...$args): void
-    {
-        foreach ($args as $arg) {
-            foreach ($arg as $key => $value) {
-                if (!defined($value)) {
-                    define($value, $key);
-                } else {
-                    break 2;
-                }
-            }
-        }
     }
 
     /**
@@ -452,70 +306,18 @@ class SSH2
     }
 
     /**
-     * Returns the resource id
-     *
-     * phpseclib 4 tracks phpseclib 4 objects so phpseclib 3 objects have to be tracked separately
+     * Passes static calls (eg. getConnections()) through to phpseclib4\Net\SSH2
      */
-    public function getResourceId(): string
+    public static function __callStatic(string $name, array $args): mixed
     {
-        return $this->resourceId;
+        return SSH2New::$name(...$args);
     }
 
     /**
-     * Return the SSH2 object for a given resource id
+     * Returns the resource id of the phpseclib 4 object so that sftp://{resource id}/ URLs work
      */
-    public static function getConnectionByResourceId($id)
-    {
-        if (isset(self::$connections[$id])) {
-            return self::$connections[$id]->get();
-        }
-        return false;
-    }
-
-    /**
-     * Return all excluding the SFTP connections
-     *
-     * @return array<string, SSH2>
-     */
-    public static function getConnections(): array
-    {
-        $temp = [];
-        foreach (self::$connections as $key => $ref) {
-            $temp[$key] = $ref->get();
-        }
-        return $temp;
-    }
-
     public function __toString(): string
     {
-        return $this->getResourceId();
-    }
-
-    /**
-     * Provides access to $fsock, which was a public property in phpseclib 3 (and is in phpseclib 4)
-     *
-     * eg. \phpseclib3\Net\SFTP\Stream uses it so that stream_select() works with sftp:// streams
-     */
-    public function __get(string $name): mixed
-    {
-        if ($name === 'fsock') {
-            return $this->ssh->fsock;
-        }
-        trigger_error('Undefined property: ' . static::class . '::$' . $name, E_USER_WARNING);
-        return null;
-    }
-
-    public function __set(string $name, mixed $value): void
-    {
-        if ($name === 'fsock') {
-            $this->ssh->fsock = $value;
-            return;
-        }
-        $this->$name = $value;
-    }
-
-    public function __isset(string $name): bool
-    {
-        return $name === 'fsock' && isset($this->ssh->fsock);
+        return (string) $this->ssh;
     }
 }
