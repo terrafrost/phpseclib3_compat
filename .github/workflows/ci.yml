@@ -31,7 +31,6 @@ jobs:
             rm tests/Unit/Math/BigInteger/PHP64OpenSSLTest.php
             rm -rf tests/Unit/Math/PrimeField
             rm tests/Unit/Crypt/EC/CurveTest.php
-            rm tests/Unit/File/ANSITest.php
             rm tests/Unit/File/ASN1Test.php
             php .github/workflows/update.php
       -   name: Use the latest phpseclib 4.0 branch
