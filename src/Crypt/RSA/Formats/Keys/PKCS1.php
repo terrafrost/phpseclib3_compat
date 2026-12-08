@@ -20,6 +20,8 @@
  * @link      http://phpseclib.sourceforge.net
  */
 
+declare(strict_types=1);
+
 namespace phpseclib3\Crypt\RSA\Formats\Keys;
 
 use phpseclib4\Crypt\RSA\Formats\Keys\PKCS1 as PKCS1New;
@@ -35,9 +37,9 @@ abstract class PKCS1
 {
     public static function __callStatic(string $name, array $args): mixed
     {
-        array_walk_recursive($args, function (&$value) {
+        array_walk_recursive($args, function (mixed &$value): void {
             if ($value instanceof \phpseclib3\Math\BigInteger) {
-                $value = new \phpseclib4\Math\Biginteger("$value");
+                $value = new \phpseclib4\Math\BigInteger("$value");
             }
         });
         $r = PKCS1New::$name(...$args);

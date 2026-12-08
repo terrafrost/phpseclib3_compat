@@ -28,6 +28,8 @@
  * @link      http://phpseclib.sourceforge.net
  */
 
+declare(strict_types=1);
+
 namespace phpseclib3\Net;
 
 use phpseclib3\Exception\FileNotFoundException;
@@ -67,7 +69,7 @@ class SCP extends SSH2
     /**
      * Creates the phpseclib 4 object that calls are passed through to
      */
-    protected function createConnection($host, int $port, int $timeout): SSH2New
+    protected function createConnection(mixed $host, int $port, int $timeout): SSH2New
     {
         return new SCPNew($host, $port, $timeout);
     }
@@ -94,14 +96,14 @@ class SCP extends SSH2
      * Setting $mode to self::SOURCE_LOCAL_FILE will change the above behavior.  With self::SOURCE_LOCAL_FILE,
      * $remote_file will contain as many bytes as filename.ext does on your local filesystem.
      */
-    public function put($remote_file, $data, $mode = self::SOURCE_STRING, $callback = null)
+    public function put(string $remote_file, #[\SensitiveParameter] mixed $data, int $mode = self::SOURCE_STRING, ?callable $callback = null): bool
     {
         if (isset($callback) && !$callback instanceof \Closure) {
             $callback = \Closure::fromCallable($callback);
         }
 
         try {
-            $this->ssh->put((string) $remote_file, $data, (int) $mode, $callback);
+            $this->ssh->put($remote_file, $data, $mode, $callback);
             return true;
         } catch (FileSystemException $e) {
             // phpseclib 4 throws a FileSystemException when the local file doesn't exist
@@ -125,7 +127,7 @@ class SCP extends SSH2
      * the operation was unsuccessful.  If $local_file is defined, returns true or false depending on the success of the
      * operation
      */
-    public function get($remote_file, $local_file = null, $progressCallback = null)
+    public function get(string $remote_file, mixed $local_file = null, ?callable $progressCallback = null): string|bool
     {
         if ($local_file === false) {
             $local_file = null;
@@ -135,7 +137,7 @@ class SCP extends SSH2
         }
 
         try {
-            return $this->ssh->get((string) $remote_file, $local_file, $progressCallback) ?? true;
+            return $this->ssh->get($remote_file, $local_file, $progressCallback) ?? true;
         } catch (FileSystemException $e) {
             $this->logSCPError($e);
             return false;

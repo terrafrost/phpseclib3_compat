@@ -9,6 +9,8 @@
  * @link      http://phpseclib.sourceforge.net
  */
 
+declare(strict_types=1);
+
 namespace phpseclib3\Crypt\DH;
 
 use phpseclib3\Crypt\DH;

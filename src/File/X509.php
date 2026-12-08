@@ -261,20 +261,20 @@ class X509
             try {
                 switch ($ext['extnId']) {
                     case 'id-ce-cRLDistributionPoints':
-                        Arrays::subArrayMapWithWildcards($ext['extnValue'], '*/distributionPoint/fullName/*/uniformResourceIdentifier', fn ($val) => $val['ia5String']);
+                        Arrays::subArrayMapWithWildcards($ext['extnValue'], '*/distributionPoint/fullName/*/uniformResourceIdentifier', fn (array $val) => $val['ia5String']);
                         break;
                     case 'id-ce-subjectAltName':
-                        Arrays::subArrayMapWithWildcards($ext['extnValue'], '*/dNSName', fn ($val) => $val['ia5String']);
-                        Arrays::subArrayMapWithWildcards($ext['extnValue'], '*/rfc822Name', fn ($val) => $val['ia5String']);
-                        Arrays::subArrayMapWithWildcards($ext['extnValue'], '*/uniformResourceIdentifier', fn ($val) => $val['ia5String']);
+                        Arrays::subArrayMapWithWildcards($ext['extnValue'], '*/dNSName', fn (array $val) => $val['ia5String']);
+                        Arrays::subArrayMapWithWildcards($ext['extnValue'], '*/rfc822Name', fn (array $val) => $val['ia5String']);
+                        Arrays::subArrayMapWithWildcards($ext['extnValue'], '*/uniformResourceIdentifier', fn (array $val) => $val['ia5String']);
                         break;
                     case 'id-pe-authorityInfoAccess':
-                        Arrays::subArrayMapWithWildcards($ext['extnValue'], '*/accessLocation/dNSName', fn ($val) => $val['ia5String']);
-                        Arrays::subArrayMapWithWildcards($ext['extnValue'], '*/accessLocation/rfc822Name', fn ($val) => $val['ia5String']);
-                        Arrays::subArrayMapWithWildcards($ext['extnValue'], '*/accessLocation/uniformResourceIdentifier', fn ($val) => $val['ia5String']);
+                        Arrays::subArrayMapWithWildcards($ext['extnValue'], '*/accessLocation/dNSName', fn (array $val) => $val['ia5String']);
+                        Arrays::subArrayMapWithWildcards($ext['extnValue'], '*/accessLocation/rfc822Name', fn (array $val) => $val['ia5String']);
+                        Arrays::subArrayMapWithWildcards($ext['extnValue'], '*/accessLocation/uniformResourceIdentifier', fn (array $val) => $val['ia5String']);
                         break;
                     case 'id-pe-logotype':
-                        Arrays::subArrayMapWithWildcards($ext['extnValue'], 'subjectLogo/direct/image/*/imageDetails/mediaType', fn ($val) => $val['ia5String']);
+                        Arrays::subArrayMapWithWildcards($ext['extnValue'], 'subjectLogo/direct/image/*/imageDetails/mediaType', fn (array $val) => $val['ia5String']);
                 }
             } catch (\Error) {
             }
@@ -362,7 +362,7 @@ class X509
             }
 
             if ($value instanceof NewElement) {
-                $value = strtoupper(preg_replace_callback('#[^\x20-\x7E]#', fn ($x) => '\x' . bin2hex($x[0]), "$value"));
+                $value = strtoupper(preg_replace_callback('#[^\x20-\x7E]#', fn (array $x): string => '\x' . bin2hex($x[0]), "$value"));
             } elseif ($value instanceof BaseString && $value->isConvertable()) {
                 try {
                     $value = $value->toUTF8String();
@@ -1373,7 +1373,7 @@ class X509
     /**
      * Turns the certificate into a certificate authority
      */
-    public function makeCA()
+    public function makeCA(): void
     {
         $this->caFlag = true;
     }
@@ -1997,7 +1997,7 @@ class X509
 
         $this->convertPublicKey('publicKeyAndChallenge/spki', $constructed);
         array_walk_recursive($this->currentCert, self::map(...));
-        Arrays::subArrayMapWithWildcards($this->currentCert, 'publicKeyAndChallenge/challenge', fn ($val) => $val['ia5String']);
+        Arrays::subArrayMapWithWildcards($this->currentCert, 'publicKeyAndChallenge/challenge', fn (array $val) => $val['ia5String']);
         $this->publicKey = $this->getPublicKey();
 
         return $this->currentCert;

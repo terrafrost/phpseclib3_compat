@@ -21,6 +21,8 @@
  * @link      http://phpseclib.sourceforge.net
  */
 
+declare(strict_types=1);
+
 namespace phpseclib3\Crypt\DSA\Formats\Keys;
 
 use phpseclib4\Crypt\DSA\Formats\Keys\PKCS8 as PKCS8New;

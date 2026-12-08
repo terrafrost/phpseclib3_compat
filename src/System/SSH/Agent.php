@@ -28,6 +28,8 @@
  * @link      http://phpseclib.sourceforge.net
  */
 
+declare(strict_types=1);
+
 namespace phpseclib3\System\SSH;
 
 use phpseclib3\Crypt\Common\AsymmetricKey;
@@ -39,6 +41,7 @@ use phpseclib3\System\SSH\Agent\Identity;
 use phpseclib4\Exception\BadConfigurationException as BadConfigurationExceptionNew;
 use phpseclib4\Exception\UnsupportedAlgorithmException as UnsupportedAlgorithmExceptionNew;
 use phpseclib4\System\SSH\Agent as AgentNew;
+use phpseclib4\System\SSH\Agent\Identity as IdentityNew;
 
 /**
  * Pure-PHP ssh-agent client identity factory
@@ -79,7 +82,7 @@ class Agent
     /**
      * Default Constructor
      */
-    public function __construct($address = null)
+    public function __construct(?string $address = null)
     {
         $this->agent = self::call(fn () => new AgentNew($address));
     }
@@ -119,7 +122,7 @@ class Agent
      */
     public function requestIdentities(): array
     {
-        return array_map(fn ($identity) => new Identity($identity), self::call(fn () => $this->agent->requestIdentities()));
+        return array_map(fn (IdentityNew $identity): Identity => new Identity($identity), self::call(fn () => $this->agent->requestIdentities()));
     }
 
     /**
@@ -150,16 +153,18 @@ class Agent
     /**
      * Returns whether or not agent forwarding is enabled
      */
-    public function isForwardingEnabled()
+    public function isForwardingEnabled(): bool
     {
         return $this->agent->isForwardingEnabled();
     }
 
     /**
      * Forward data to SSH Agent and return data reply
+     *
+     * phpseclib 4 returns null when it's waiting on more data whereas phpseclib 3 returns false
      */
-    public function forwardData($data)
+    public function forwardData(string $data): string|false
     {
-        return self::call(fn () => $this->agent->forwardData((string) $data));
+        return self::call(fn () => $this->agent->forwardData($data)) ?? false;
     }
 }

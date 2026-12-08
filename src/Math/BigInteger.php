@@ -23,6 +23,8 @@
  * @license   http://www.opensource.org/licenses/mit-license.html  MIT License
  */
 
+declare(strict_types=1);
+
 namespace phpseclib3\Math;
 
 use phpseclib3\Exception\DivisionByZeroException;
@@ -87,10 +89,8 @@ class BigInteger implements \JsonSerializable
 {
     /**
      * The phpseclib 4 BigInteger that does the actual work
-     *
-     * @var BigIntegerNew
      */
-    private $value;
+    private BigIntegerNew $value;
 
     /**
      * Converts base-2, base-10, base-16, and binary strings (base-256) to BigIntegers.

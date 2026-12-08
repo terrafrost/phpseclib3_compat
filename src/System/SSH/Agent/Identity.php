@@ -11,6 +11,8 @@
  * @link      http://phpseclib.sourceforge.net
  */
 
+declare(strict_types=1);
+
 namespace phpseclib3\System\SSH\Agent;
 
 use phpseclib3\Crypt\Common\AsymmetricKey;
@@ -80,7 +82,7 @@ class Identity implements PrivateKey
      *
      * Wrapper for $this->key->getPublicKey()
      */
-    public function getPublicKey()
+    public function getPublicKey(): PublicKey
     {
         return PublicKeyLoader::loadPublicKey($this->identity->getPublicKey()->toString('PKCS8'));
     }
@@ -90,7 +92,7 @@ class Identity implements PrivateKey
      *
      * ssh-agent doesn't provide a mechanism to get the private key so this always throws an exception
      */
-    public function withPassword($password = false)
+    public function withPassword(#[\SensitiveParameter] string|false $password = false): never
     {
         throw new \RuntimeException('ssh-agent does not provide a mechanism to get the private key');
     }

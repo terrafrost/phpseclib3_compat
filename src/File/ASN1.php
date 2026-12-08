@@ -17,6 +17,8 @@
  * @link      https://phpseclib.com/
  */
 
+declare(strict_types=1);
+
 namespace phpseclib3\File;
 
 use phpseclib4\File\ASN1 as NewASN1;
@@ -158,7 +160,7 @@ abstract class ASN1
     public static function convertPrimitives(mixed &$arr): void
     {
         if (is_array($arr)) {
-            array_walk_recursive($arr, function (&$v) {
+            array_walk_recursive($arr, function (mixed &$v): void {
                 if ($v instanceof \phpseclib4\Math\BigInteger) {
                     $v = new \phpseclib3\Math\BigInteger("$v");
                     return;

@@ -9,6 +9,8 @@
  * @link      https://phpseclib.com/
  */
 
+declare(strict_types=1);
+
 namespace phpseclib3\Crypt\RSA;
 
 use phpseclib3\Crypt\{Common, RSA};

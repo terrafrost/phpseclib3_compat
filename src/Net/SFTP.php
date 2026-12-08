@@ -31,6 +31,8 @@
  * @link      http://phpseclib.sourceforge.net
  */
 
+declare(strict_types=1);
+
 namespace phpseclib3\Net;
 
 use phpseclib3\Exception\FileNotFoundException;
@@ -177,10 +179,8 @@ class SFTP extends SSH2
      * Default Constructor.
      *
      * Connects to an SFTP server
-     *
-     * @param mixed $host
      */
-    public function __construct($host, int $port = 22, int $timeout = 10)
+    public function __construct(mixed $host, int $port = 22, int $timeout = 10)
     {
         // phpseclib 3 defines these in its constructor and they're used by the public facing documentation
         // to interpret the type returned by stat(), lstat(), rawlist(), etc
@@ -204,7 +204,7 @@ class SFTP extends SSH2
     /**
      * Creates the phpseclib 4 object that calls are passed through to
      */
-    protected function createConnection($host, int $port, int $timeout): SSH2New
+    protected function createConnection(mixed $host, int $port, int $timeout): SSH2New
     {
         return new SFTPNew($host, $port, $timeout);
     }
@@ -301,7 +301,7 @@ class SFTP extends SSH2
      * Returns a string if NET_SFTP_LOGGING == self::LOG_COMPLEX, an array if NET_SFTP_LOGGING == self::LOG_SIMPLE and
      * false if !defined('NET_SFTP_LOGGING')
      */
-    public function getSFTPLog()
+    public function getSFTPLog(): array|string|false
     {
         try {
             return $this->ssh->getSFTPLog() ?? false;
@@ -317,7 +317,7 @@ class SFTP extends SSH2
      *
      * Unlike phpseclib 4, the mode comes first. Like phpseclib 3, the parameters can also be swapped.
      */
-    public function chmod($mode, $filename, $recursive = false)
+    public function chmod(int|string $mode, int|string $filename, bool $recursive = false): int|bool
     {
         if (is_string($mode) && is_int($filename)) {
             $temp = $mode;
@@ -325,7 +325,7 @@ class SFTP extends SSH2
             $filename = $temp;
         }
 
-        if ($this->sftpCall('chmod', [(string) $filename, (int) $mode, (bool) $recursive]) === false) {
+        if ($this->sftpCall('chmod', [(string) $filename, (int) $mode, $recursive]) === false) {
             return false;
         }
         if ($recursive) {
@@ -342,9 +342,9 @@ class SFTP extends SSH2
      *
      * phpseclib 4's filetype() doesn't return the same values for every type that phpseclib 3's did
      */
-    public function filetype($path)
+    public function filetype(string $path): string|false
     {
-        $stat = $this->sftpCall('stat', [(string) $path]);
+        $stat = $this->sftpCall('stat', [$path]);
         if (!is_array($stat) || !isset($stat['type'])) {
             return false;
         }
@@ -372,8 +372,14 @@ class SFTP extends SSH2
      *
      * See phpseclib 3's documentation for the meaning of the parameters.
      */
-    public function put($remote_file, $data, $mode = self::SOURCE_STRING, $start = -1, $local_start = -1, $progressCallback = null)
-    {
+    public function put(
+        string $remote_file,
+        #[\SensitiveParameter] mixed $data,
+        int $mode = self::SOURCE_STRING,
+        int $start = -1,
+        int $local_start = -1,
+        ?callable $progressCallback = null
+    ): bool {
         if ($mode & self::SOURCE_CALLBACK) {
             if (!is_callable($data)) {
                 throw new \BadFunctionCallException("\$data should be is_callable() if you specify SOURCE_CALLBACK flag");
@@ -387,7 +393,7 @@ class SFTP extends SSH2
         }
 
         try {
-            $this->ssh->put((string) $remote_file, $data, (int) $mode, (int) $start, (int) $local_start, $progressCallback);
+            $this->ssh->put($remote_file, $data, $mode, $start, $local_start, $progressCallback);
             $this->moveErrors();
             return true;
         } catch (FileSystemException $e) {
@@ -416,13 +422,13 @@ class SFTP extends SSH2
      * phpseclib 4 doesn't do anything if the directory already exists whereas phpseclib 3 would try to create it
      * anyway, which would fail
      */
-    public function mkdir($dir, $mode = -1, $recursive = false)
+    public function mkdir(string $dir, int $mode = -1, bool $recursive = false): bool
     {
-        $isDir = $this->sftpCall('is_dir', [(string) $dir]);
+        $isDir = $this->sftpCall('is_dir', [$dir]);
         if ($isDir === true) {
             return false;
         }
-        return $this->sftpCall('mkdir', [(string) $dir, (int) $mode, (bool) $recursive]);
+        return $this->sftpCall('mkdir', [$dir, $mode, $recursive]);
     }
 
     /**
@@ -432,14 +438,14 @@ class SFTP extends SSH2
      * attempt to delete $path as a file before deleting it as a directory. any other errors mean that phpseclib 3
      * would have returned false
      */
-    public function delete($path, $recursive = true)
+    public function delete(string $path, bool $recursive = true): bool
     {
         if (!$recursive) {
-            return $this->sftpCall('delete', [(string) $path, false]);
+            return $this->sftpCall('delete', [$path, false]);
         }
 
         $errors = count($this->sftp_errors);
-        $result = $this->sftpCall('delete', [(string) $path, true]);
+        $result = $this->sftpCall('delete', [$path, true]);
         if ($result === false) {
             return false;
         }
@@ -453,7 +459,7 @@ class SFTP extends SSH2
      * the operation was unsuccessful. If $local_file is defined, returns true or false depending on the success of the
      * operation.
      */
-    public function get($remote_file, $local_file = false, $offset = 0, $length = -1, $progressCallback = null)
+    public function get(string $remote_file, mixed $local_file = false, int $offset = 0, int $length = -1, ?callable $progressCallback = null): string|bool
     {
         if ($local_file === false) {
             $local_file = null;
@@ -461,6 +467,6 @@ class SFTP extends SSH2
         if (isset($progressCallback) && !$progressCallback instanceof \Closure) {
             $progressCallback = \Closure::fromCallable($progressCallback);
         }
-        return $this->sftpCall('get', [(string) $remote_file, $local_file, (int) $offset, (int) $length, $progressCallback]);
+        return $this->sftpCall('get', [$remote_file, $local_file, $offset, $length, $progressCallback]);
     }
 }

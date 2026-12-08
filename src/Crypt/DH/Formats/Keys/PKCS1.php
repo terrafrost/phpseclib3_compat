@@ -9,6 +9,8 @@
  * @link      http://phpseclib.sourceforge.net
  */
 
+declare(strict_types=1);
+
 namespace phpseclib3\Crypt\DH\Formats\Keys;
 
 use phpseclib4\Crypt\DH\Formats\Keys\PKCS1 as PKCS1New;

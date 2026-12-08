@@ -26,9 +26,12 @@
  * @link      http://phpseclib.sourceforge.net
  */
 
+declare(strict_types=1);
+
 namespace phpseclib3\Net;
 
 use phpseclib3\Crypt\Common\AsymmetricKey;
+use phpseclib3\Crypt\Common\PrivateKey;
 use phpseclib3\Exception\{
     ConnectionClosedException,
     InsufficientSetupException,
@@ -116,7 +119,7 @@ class SSH2
      *
      * $host can either be a string, representing the host, or a stream resource.
      */
-    public function __construct($host, int $port = 22, int $timeout = 10)
+    public function __construct(mixed $host, int $port = 22, int $timeout = 10)
     {
         $this->ssh = $this->createConnection($host, $port, $timeout);
     }
@@ -124,7 +127,7 @@ class SSH2
     /**
      * Creates the phpseclib 4 object that calls are passed through to
      */
-    protected function createConnection($host, int $port, int $timeout): SSH2New
+    protected function createConnection(mixed $host, int $port, int $timeout): SSH2New
     {
         return new SSH2New($host, $port, $timeout);
     }
@@ -213,10 +216,10 @@ class SSH2
      * The $password parameter can be a plaintext password, a \phpseclib3\Crypt\RSA|EC|DSA object, a
      * \phpseclib3\System\SSH\Agent object or an array
      */
-    public function login($username, ...$args): bool
+    public function login(string $username, #[\SensitiveParameter] string|PrivateKey|array|Agent ...$args): bool
     {
         try {
-            return $this->ssh->login((string) $username, ...self::convertArgs($args));
+            return $this->ssh->login($username, ...self::convertArgs($args));
         } catch (ServiceUnavailableException $e) {
             // phpseclib 4 throws this both when it can't connect (phpseclib 3 throws UnableToConnectException) and
             // when the server wants the password to be changed (phpseclib 3 logs an error and returns false)
@@ -236,14 +239,14 @@ class SSH2
      * If $callback is set to false then \phpseclib3\Net\SSH2::get_channel_packet(self::CHANNEL_EXEC) will need to be
      * called manually. In all likelihood, this is not a feature you want to be taking advantage of.
      */
-    public function exec($command, $callback = null)
+    public function exec(string $command, ?callable $callback = null): string|bool
     {
         try {
             // phpseclib 4 only accepts Closures. phpseclib 3 accepted any callable, including function names
-            if (isset($callback) && is_callable($callback) && !$callback instanceof \Closure) {
+            if (isset($callback) && !$callback instanceof \Closure) {
                 $callback = \Closure::fromCallable($callback);
             }
-            $result = $this->ssh->exec((string) $command, $callback);
+            $result = $this->ssh->exec($command, $callback);
         } catch (InvalidStateException $e) {
             // phpseclib 3 returns false when exec() is called before login() or after the connection was closed
             $this->logError($e);
@@ -258,7 +261,7 @@ class SSH2
     /**
      * Returns the exit status of an SSH command or false.
      */
-    public function getExitStatus()
+    public function getExitStatus(): int|false
     {
         return $this->ssh->getExitStatus() ?? false;
     }
@@ -269,7 +272,7 @@ class SSH2
      * Returns a string if NET_SSH2_LOGGING == self::LOG_COMPLEX, an array if NET_SSH2_LOGGING == self::LOG_SIMPLE and
      * false if !defined('NET_SSH2_LOGGING')
      */
-    public function getLog()
+    public function getLog(): array|string|false
     {
         try {
             return $this->ssh->getLog() ?? false;
@@ -300,9 +303,9 @@ class SSH2
      *
      * phpseclib 4 renamed this to setBytesUntilKeyReexchange()
      */
-    public function bytesUntilKeyReexchange($bytes): void
+    public function bytesUntilKeyReexchange(int $bytes): void
     {
-        $this->ssh->setBytesUntilKeyReexchange((int) $bytes);
+        $this->ssh->setBytesUntilKeyReexchange($bytes);
     }
 
     /**
