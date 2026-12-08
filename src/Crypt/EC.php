@@ -31,26 +31,8 @@ namespace phpseclib3\Crypt;
 
 use phpseclib3\Crypt\Common\AsymmetricKey;
 use phpseclib3\Crypt\EC\{Parameters, PrivateKey, PublicKey};
-use phpseclib3\Exception\{
-    BadConfigurationException,
-    NoKeyLoadedException,
-    UnsupportedAlgorithmException,
-    UnsupportedCurveException,
-    UnsupportedFormatException,
-    UnsupportedOperationException
-};
 use phpseclib4\Crypt\{Hash as Hash2, EC as EC2};
-use phpseclib4\Exception\{
-    BadConfigurationException as BadConfigurationExceptionNew,
-    BadMethodCallException,
-    InvalidArgumentException,
-    LengthException,
-    NoKeyLoadedException as NoKeyLoadedExceptionNew,
-    PasswordNeededException,
-    ResourceLimitException,
-    UnexpectedValueException,
-    UnsupportedCurveException as UnsupportedCurveExceptionNew
-};
+use phpseclib4\Exception\{BadMethodCallException, UnexpectedValueException};
 
 /**
  * Pure-PHP implementation of EC.
@@ -76,21 +58,17 @@ abstract class EC extends AsymmetricKey
         $emptyPassword = $this->preparePassword($name, $args);
         try {
             $result = $this->keyForCall($name, $args)->$name(...$args);
-        } catch (BadMethodCallException $e) {
-            throw match ($name) {
-                'withHash' => new UnsupportedAlgorithmException($e->getMessage()),
-                'withContext' => new UnsupportedCurveException($e->getMessage()),
-                'withSignatureFormat' => new UnsupportedOperationException($e->getMessage()),
-                default => $e,
-            };
-        } catch (LengthException $e) {
-            throw new \LengthException($e->getMessage());
-        } catch (InvalidArgumentException $e) {
-            // eg. trying to save a libsodium or MontgomeryPrivate key with a password
-            if ($name === 'toString') {
-                throw new UnsupportedFormatException($e->getMessage());
+        } catch (\Throwable $e) {
+            if ($name === 'getContext' && $e instanceof BadMethodCallException) {
+                // phpseclib 4 throws an exception when no context has been set whereas phpseclib 3 returns null
+                return null;
             }
-            throw $e;
+            if ($name === 'verify' && $e instanceof UnexpectedValueException && ($e->getTrace()[0]['function'] ?? '') === 'verify') {
+                // phpseclib 4 throws an exception when the signature is an array and the signature format isn't Raw (or
+                // vice versa) whereas phpseclib 3 returns false
+                return false;
+            }
+            throw static::convertKeyException($e, $name, $args, $this);
         }
         if ($result instanceof EC2) {
             $temp = match ($result::class) {
@@ -116,21 +94,11 @@ abstract class EC extends AsymmetricKey
         if (substr($name, 0, 4) == 'load' && ($args[1] ?? false) === false) {
             $args[1] = null;
         }
+        static::checkStaticCall($name, $args);
         try {
-            $result = EC2::$name(...$args);
-        } catch (NoKeyLoadedExceptionNew | PasswordNeededException $e) {
-            // v3 throws NoKeyLoadedException when a key is encrypted and no password (or the wrong one) is given
-            throw new NoKeyLoadedException($e->getMessage());
-        } catch (BadMethodCallException $e) {
-            throw new \RuntimeException($e->getMessage());
-        } catch (UnsupportedCurveExceptionNew $e) {
-            throw new UnsupportedCurveException($e->getMessage());
-        } catch (BadConfigurationExceptionNew $e) {
-            throw new BadConfigurationException($e->getMessage());
-        } catch (UnexpectedValueException $e) {
-            throw new \RangeException($e->getMessage());
-        } catch (ResourceLimitException $e) {
-            throw new \OutOfBoundsException($e->getMessage());
+            $result = (static::newClass())::$name(...$args);
+        } catch (\Throwable $e) {
+            throw static::convertKeyException($e, $name, $args);
         }
         // this bit is needed for EC::createKey(), EC::loadFormat(), etc.
         if ($result instanceof EC2) {

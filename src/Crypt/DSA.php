@@ -31,18 +31,8 @@ namespace phpseclib3\Crypt;
 
 use phpseclib3\Crypt\Common\AsymmetricKey;
 use phpseclib3\Crypt\DSA\{Parameters, PrivateKey, PublicKey};
-use phpseclib3\Exception\{
-    BadConfigurationException,
-    NoKeyLoadedException
-};
 use phpseclib4\Crypt\{DSA as DSANew, Hash as Hash2};
-use phpseclib4\Exception\{
-    BadConfigurationException as BadConfigurationExceptionNew,
-    BadMethodCallException,
-    InvalidArgumentException,
-    NoKeyLoadedException as NoKeyLoadedExceptionNew,
-    PasswordNeededException
-};
+use phpseclib4\Exception\UnexpectedValueException;
 
 /**
  * Pure-PHP FIPS 186-4 compliant implementation of DSA.
@@ -68,8 +58,13 @@ abstract class DSA extends AsymmetricKey
         $emptyPassword = $this->preparePassword($name, $args);
         try {
             $result = $this->keyForCall($name, $args)->$name(...$args);
-        } catch (BadConfigurationExceptionNew $e) {
-            throw new BadConfigurationException($e->getMessage());
+        } catch (\Throwable $e) {
+            if ($name === 'verify' && $e instanceof UnexpectedValueException && ($e->getTrace()[0]['function'] ?? '') === 'verify') {
+                // phpseclib 4 throws an exception when the signature is an array and the signature format isn't Raw (or
+                // vice versa) whereas phpseclib 3 returns false
+                return false;
+            }
+            throw static::convertKeyException($e, $name, $args, $this);
         }
         // this bit is needed for DSA::withHash(), DSA::getParameters(), etc
         if ($result instanceof DSANew) {
@@ -99,17 +94,11 @@ abstract class DSA extends AsymmetricKey
                 $arg = $arg->key;
             }
         }
+        static::checkStaticCall($name, $args);
         try {
-            $result = DSANew::$name(...$args);
-        } catch (NoKeyLoadedExceptionNew | PasswordNeededException $e) {
-            // v3 throws NoKeyLoadedException when a key is encrypted and no password (or the wrong one) is given
-            throw new NoKeyLoadedException($e->getMessage());
-        } catch (BadMethodCallException $e) {
-            throw new \RuntimeException($e->getMessage());
-        } catch (InvalidArgumentException $e) {
-            throw new \InvalidArgumentException($e->getMessage());
-        } catch (BadConfigurationExceptionNew $e) {
-            throw new BadConfigurationException($e->getMessage());
+            $result = (static::newClass())::$name(...$args);
+        } catch (\Throwable $e) {
+            throw static::convertKeyException($e, $name, $args);
         }
         // this bit is needed for DSA::createKey(), DSA::loadFormat(), etc.
         if ($result instanceof DSANew) {

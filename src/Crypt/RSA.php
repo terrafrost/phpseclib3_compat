@@ -57,24 +57,9 @@ namespace phpseclib3\Crypt;
 
 use phpseclib3\Crypt\Common\AsymmetricKey;
 use phpseclib3\Crypt\RSA\{PrivateKey, PublicKey};
-use phpseclib3\Exception\{
-    BadConfigurationException,
-    InconsistentSetupException,
-    NoKeyLoadedException,
-    UnsupportedAlgorithmException,
-    UnsupportedFormatException
-};
+use phpseclib3\Exception\UnsupportedFormatException;
 use phpseclib4\Crypt\{Hash as Hash2, RSA as RSA2};
-use phpseclib4\Exception\{
-    BadConfigurationException as BadConfigurationExceptionNew,
-    BadMethodCallException,
-    InvalidArgumentException,
-    InvalidStateException,
-    KeyConstraintException,
-    NoKeyLoadedException as NoKeyLoadedExceptionNew,
-    PasswordNeededException,
-    UnsupportedAlgorithmException as UnsupportedAlgorithmExceptionNew
-};
+use phpseclib4\Exception\KeyConstraintException;
 use phpseclib4\Math\BigInteger as NewBigInteger;
 
 /**
@@ -202,16 +187,14 @@ abstract class RSA extends AsymmetricKey
 
         try {
             $result = $this->keyForCall($name, $args)->$name(...$args);
-        } catch (UnsupportedAlgorithmExceptionNew $e) {
-            throw new UnsupportedAlgorithmException($e->getMessage());
-        } catch (InconsistentSetupException $e) {
-            throw new InvalidStateException($e->getMessage());
-        } catch (BadConfigurationExceptionNew $e) {
-            throw new BadConfigurationException($e->getMessage());
-        } catch (InvalidArgumentException $e) {
-            throw new UnsupportedFormatException($e->getMessage());
-        } catch (KeyConstraintException $e) {
-            throw new \LengthException($e->getMessage());
+        } catch (\Throwable $e) {
+            // phpseclib 4 doesn't support relaxed PKCS1 signature verification so it's done with regular PKCS1
+            // signature verification, which throws an exception when the modulus is too short. phpseclib 3's relaxed
+            // PKCS1 signature verification returned false
+            if ($name === 'verify' && $e instanceof KeyConstraintException && $this->origPadding & self::SIGNATURE_RELAXED_PKCS1) {
+                return false;
+            }
+            throw static::convertKeyException($e, $name, $args, $this);
         }
         // this bit is needed for RSA::withHash(), PublicKey::asPrivateKey(), etc
         if ($result instanceof RSA2) {
@@ -239,15 +222,11 @@ abstract class RSA extends AsymmetricKey
             }
             $args[1] = null;
         }
+        static::checkStaticCall($name, $args);
         try {
-            $result = RSA2::$name(...$args);
-        } catch (NoKeyLoadedExceptionNew | PasswordNeededException $e) {
-            // v3 throws NoKeyLoadedException when a key is encrypted and no password (or the wrong one) is given
-            throw new NoKeyLoadedException($e->getMessage());
-        } catch (BadMethodCallException $e) {
-            throw new \RuntimeException($e->getMessage());
-        } catch (BadConfigurationExceptionNew $e) {
-            throw new BadConfigurationException($e->getMessage());
+            $result = (static::newClass())::$name(...$args);
+        } catch (\Throwable $e) {
+            throw static::convertKeyException($e, $name, $args);
         }
         // this bit is needed for RSA::createKey(), RSA::loadFormat(), etc.
         if ($result instanceof RSA2) {
