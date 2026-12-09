@@ -53,9 +53,21 @@ class X509
     private ?array $currentCert = null;
     private ?string $signatureSubject = null;
     private ?array $dn = null;
-    private static int $recur_limit = 5;
     private static bool $disable_url_fetch = false;
+    private static ?\Closure $urlFetchCallback = null;
     private array $CAs = [];
+    /**
+     * The phpseclib 4 equivalents of $this->CAs
+     *
+     * @var NewX509[]
+     */
+    private array $newCAs = [];
+    /**
+     * The phpseclib 4 object $this->currentCert and $this->signatureSubject were loaded from
+     *
+     * validateSignature() is passed through to it
+     */
+    private NewX509|CRL|CSR|SPKAC|null $loaded = null;
     private ?string $currentKeyIdentifier = null;
     private ?PublicKey $publicKey = null;
     private PrivateKey $privateKey;
@@ -68,10 +80,6 @@ class X509
     private string $challenge;
     private BigInteger $serialNumber;
     private ?array $ipAddresses = null;
-    private static bool $urlFetchCallbackSet = false;
-
-    private static int|float $urlFetchTimeout = 10;
-    private static ?float $urlFetchDeadline = null;
 
     /**
      * Return internal array representation
@@ -128,17 +136,6 @@ class X509
     const ATTR_ALL = -1; // All attribute values (array).
     const ATTR_APPEND = -2; // Add a value.
     const ATTR_REPLACE = -3; // Clear first, then add a value.
-
-    /**
-     * Default Constructor.
-     */
-    public function __construct()
-    {
-        if (!static::$urlFetchCallbackSet) {
-            NewX509::setURLFetchCallback(fn () => true);
-            static::$urlFetchCallbackSet = true;
-        }
-    }
 
     private static function map(mixed &$value): void
     {
@@ -550,14 +547,17 @@ class X509
             $currentKeyIdentifier = $this->getExtension('id-ce-subjectKeyIdentifier');
             $this->currentKeyIdentifier = is_string($currentKeyIdentifier) ? $currentKeyIdentifier : null;
             unset($this->signatureSubject);
+            $this->loaded = null;
             return $cert;
         }
         try {
             $constructed = NewX509::load($cert, $mode);
             $this->signatureSubject = $constructed['tbsCertificate']->getEncoded();
             $this->currentCert = $constructed->toArray();
+            $this->loaded = $constructed;
         } catch (\Exception $e) {
             unset($this->currentCert, $this->signatureSubject);
+            $this->loaded = null;
             return false;
         }
         $this->convertPublicKey('tbsCertificate/subjectPublicKeyInfo', $constructed);
@@ -869,6 +869,7 @@ class X509
         $oldcert = $this->currentCert;
         $oldsigsubj = $this->signatureSubject;
         $oldkeyid = $this->currentKeyIdentifier;
+        $oldloaded = $this->loaded;
 
         $cert = $this->loadX509($cert);
         if (!$cert) {
@@ -876,6 +877,7 @@ class X509
             $this->currentCert = $oldcert;
             $this->signatureSubject = $oldsigsubj;
             $this->currentKeyIdentifier = $oldkeyid;
+            $this->loaded = $oldloaded;
 
             return false;
         }
@@ -905,10 +907,12 @@ class X509
         //}
 
         $this->CAs[] = $cert;
+        $this->newCAs[] = $this->loaded;
 
         $this->dn = $olddn;
         $this->currentCert = $oldcert;
         $this->signatureSubject = $oldsigsubj;
+        $this->loaded = $oldloaded;
 
         return true;
     }
@@ -923,212 +927,103 @@ class X509
      * self-signed.
      *
      * The behavior of this function is inspired by {@link http://php.net/openssl-verify openssl_verify}.
-     */
-    public function validateSignature(bool $caonly = true): null|bool
-    {
-        return $this->validateSignatureCountable($caonly, 0);
-    }
-
-    /**
-     * Validate a signature
      *
-     * Performs said validation whilst keeping track of how many times validation method is called
+     * The validation itself is done by phpseclib 4 so that fixes to phpseclib 4's validation logic don't need to be
+     * back ported to phpseclib3_compat
      */
-    private function validateSignatureCountable(bool $caonly, int $count): null|bool
+    public function validateSignature(bool $caonly = true): ?bool
     {
-        if (!is_array($this->currentCert) || !isset($this->signatureSubject)) {
+        if (!is_array($this->currentCert) || !isset($this->signatureSubject) || !isset($this->loaded)) {
             return null;
         }
 
-        if ($count == self::$recur_limit) {
-            return false;
-        }
-
-        /* TODO:
-           "emailAddress attribute values are not case-sensitive (e.g., "subscriber@example.com" is the same as "SUBSCRIBER@EXAMPLE.COM")."
-            -- http://tools.ietf.org/html/rfc5280#section-4.1.2.6
-
-           implement pathLenConstraint in the id-ce-basicConstraints extension */
-
-        switch (true) {
-            case isset($this->currentCert['tbsCertificate']):
-                // self-signed cert
-                switch (true) {
-                    case !defined('FILE_X509_IGNORE_TYPE') && $this->currentCert['tbsCertificate']['issuer'] === $this->currentCert['tbsCertificate']['subject']:
-                    case defined('FILE_X509_IGNORE_TYPE') && $this->getIssuerDN(self::DN_STRING) === $this->getDN(self::DN_STRING):
-                        $authorityKey = $this->getExtension('id-ce-authorityKeyIdentifier');
-                        $subjectKeyID = $this->getExtension('id-ce-subjectKeyIdentifier');
-                        switch (true) {
-                            case !is_array($authorityKey):
-                            case !$subjectKeyID:
-                            case isset($authorityKey['keyIdentifier']) && $authorityKey['keyIdentifier'] === $subjectKeyID:
-                                $signingCert = $this->currentCert; // working cert
-                        }
-                }
-
-                if (!empty($this->CAs)) {
-                    for ($i = 0; $i < count($this->CAs); $i++) {
-                        // even if the cert is a self-signed one we still want to see if it's a CA;
-                        // if not, we'll conditionally return an error
-                        $ca = $this->CAs[$i];
-                        switch (true) {
-                            case !defined('FILE_X509_IGNORE_TYPE') && $this->currentCert['tbsCertificate']['issuer'] === $ca['tbsCertificate']['subject']:
-                            case defined('FILE_X509_IGNORE_TYPE') && $this->getDN(self::DN_STRING, $this->currentCert['tbsCertificate']['issuer']) === $this->getDN(self::DN_STRING, $ca['tbsCertificate']['subject']):
-                                $authorityKey = $this->getExtension('id-ce-authorityKeyIdentifier');
-                                $subjectKeyID = $this->getExtension('id-ce-subjectKeyIdentifier', $ca);
-                                switch (true) {
-                                    case !is_array($authorityKey):
-                                    case !$subjectKeyID:
-                                    case isset($authorityKey['keyIdentifier']) && $authorityKey['keyIdentifier'] === $subjectKeyID:
-                                        if (is_array($authorityKey) && isset($authorityKey['authorityCertSerialNumber']) && !$authorityKey['authorityCertSerialNumber']->equals($ca['tbsCertificate']['serialNumber'])) {
-                                            break 2; // serial mismatch - check other ca
-                                        }
-                                        $signingCert = $ca; // working cert
-                                        break 3;
-                                }
-                        }
-                    }
-                    if (count($this->CAs) == $i && $caonly) {
-                        return $this->testForIntermediate($caonly, $count) && $this->validateSignature($caonly);
-                    }
-                } elseif (!isset($signingCert) || $caonly) {
-                    return $this->testForIntermediate($caonly, $count) && $this->validateSignature($caonly);
-                }
-                return $this->validateSignatureHelper(
-                    $signingCert['tbsCertificate']['subjectPublicKeyInfo']['algorithm']['algorithm'],
-                    $signingCert['tbsCertificate']['subjectPublicKeyInfo']['subjectPublicKey'],
-                    $this->currentCert['signatureAlgorithm']['algorithm'],
-                    substr($this->currentCert['signature'], 1),
-                    $this->signatureSubject
-                );
-            case isset($this->currentCert['certificationRequestInfo']):
-                return $this->validateSignatureHelper(
-                    $this->currentCert['certificationRequestInfo']['subjectPKInfo']['algorithm']['algorithm'],
-                    $this->currentCert['certificationRequestInfo']['subjectPKInfo']['subjectPublicKey'],
-                    $this->currentCert['signatureAlgorithm']['algorithm'],
-                    substr($this->currentCert['signature'], 1),
-                    $this->signatureSubject
-                );
-            case isset($this->currentCert['publicKeyAndChallenge']):
-                return $this->validateSignatureHelper(
-                    $this->currentCert['publicKeyAndChallenge']['spki']['algorithm']['algorithm'],
-                    $this->currentCert['publicKeyAndChallenge']['spki']['subjectPublicKey'],
-                    $this->currentCert['signatureAlgorithm']['algorithm'],
-                    substr($this->currentCert['signature'], 1),
-                    $this->signatureSubject
-                );
-            case isset($this->currentCert['tbsCertList']):
-                if (!empty($this->CAs)) {
-                    for ($i = 0; $i < count($this->CAs); $i++) {
-                        $ca = $this->CAs[$i];
-                        switch (true) {
-                            case !defined('FILE_X509_IGNORE_TYPE') && $this->currentCert['tbsCertList']['issuer'] === $ca['tbsCertificate']['subject']:
-                            case defined('FILE_X509_IGNORE_TYPE') && $this->getDN(self::DN_STRING, $this->currentCert['tbsCertList']['issuer']) === $this->getDN(self::DN_STRING, $ca['tbsCertificate']['subject']):
-                                $authorityKey = $this->getExtension('id-ce-authorityKeyIdentifier');
-                                $subjectKeyID = $this->getExtension('id-ce-subjectKeyIdentifier', $ca);
-                                switch (true) {
-                                    case !is_array($authorityKey):
-                                    case !$subjectKeyID:
-                                    case isset($authorityKey['keyIdentifier']) && $authorityKey['keyIdentifier'] === $subjectKeyID:
-                                        if (is_array($authorityKey) && isset($authorityKey['authorityCertSerialNumber']) && !$authorityKey['authorityCertSerialNumber']->equals($ca['tbsCertificate']['serialNumber'])) {
-                                            break 2; // serial mismatch - check other ca
-                                        }
-                                        $signingCert = $ca; // working cert
-                                        break 3;
-                                }
-                        }
-                    }
-                }
-                if (!isset($signingCert)) {
-                    return false;
-                }
-                return $this->validateSignatureHelper(
-                    $signingCert['tbsCertificate']['subjectPublicKeyInfo']['algorithm']['algorithm'],
-                    $signingCert['tbsCertificate']['subjectPublicKeyInfo']['subjectPublicKey'],
-                    $this->currentCert['signatureAlgorithm']['algorithm'],
-                    substr($this->currentCert['signature'], 1),
-                    $this->signatureSubject
-                );
-                return false;
+        try {
+            return match (true) {
+                $this->loaded instanceof NewX509 => $this->withCAStore(fn () => $this->loaded->validateSignature($caonly)),
+                $this->loaded instanceof CRL => $this->withCAStore(fn () => $this->loaded->validateSignature()),
+                default => $this->loaded->validateSignature()
+            };
+        } catch (NewUnsupportedAlgorithmException $e) {
+            throw new UnsupportedAlgorithmException($e->getMessage(), 0, $e);
         }
     }
 
     /**
-     * Validates a signature
+     * Calls $callback with phpseclib 4's X509 class configured the way phpseclib 3 validated signatures
      *
-     * Returns true if the signature is verified and false if it is not correct.
-     * If the algorithms are unsupposed an exception is thrown.
-     *
-     * phpseclib 4's ASN1Signature trait has a validateSignatureHelper method but that one replaces the
-     * first two parameters with an object, which works because self::$CAs is an array of X509 objects.
-     * in phpseclib 3 it's $this->CAs and it's an array of arrays. we could probably still make it work
-     * with X509 objects but it's more work for relatively little gain
-     *
-     * @throws UnsupportedAlgorithmException if the algorithm is unsupported
+     * phpseclib 4 has a single, static, CA store whereas phpseclib 3 has a CA store for each X509 object. So
+     * phpseclib 4's CA store is replaced with this object's CAs for the duration of the call. Reflection is used to
+     * save and restore phpseclib 4's CA store because phpseclib 4's public methods can't restore it exactly (eg.
+     * X509::addCA() would treat intermediate certs that phpseclib 4 fetched as CAs)
      */
-    private function validateSignatureHelper(string $publicKeyAlgorithm, string $publicKey, string $signatureAlgorithm, string $signature, string $signatureSubject): bool
+    private function withCAStore(\Closure $callback): bool
     {
-        switch ($publicKeyAlgorithm) {
-            case 'id-RSASSA-PSS':
-                $key = RSA::loadFormat('PSS', $publicKey);
-                break;
-            case 'rsaEncryption':
-                $key = RSA::loadFormat('PKCS8', $publicKey);
-                switch ($signatureAlgorithm) {
-                    case 'id-RSASSA-PSS':
-                        break;
-                    case 'md2WithRSAEncryption':
-                    case 'md5WithRSAEncryption':
-                    case 'sha1WithRSAEncryption':
-                    case 'sha224WithRSAEncryption':
-                    case 'sha256WithRSAEncryption':
-                    case 'sha384WithRSAEncryption':
-                    case 'sha512WithRSAEncryption':
-                        $key = $key
-                            ->withHash(preg_replace('#WithRSAEncryption$#', '', $signatureAlgorithm))
-                            ->withPadding(RSA::SIGNATURE_PKCS1);
-                        break;
-                    default:
-                        throw new UnsupportedAlgorithmException('Signature algorithm unsupported');
-                }
-                break;
-            case 'id-Ed25519':
-            case 'id-Ed448':
-                $key = EC::loadFormat('PKCS8', $publicKey);
-                break;
-            case 'id-ecPublicKey':
-                $key = EC::loadFormat('PKCS8', $publicKey);
-                switch ($signatureAlgorithm) {
-                    case 'ecdsa-with-SHA1':
-                    case 'ecdsa-with-SHA224':
-                    case 'ecdsa-with-SHA256':
-                    case 'ecdsa-with-SHA384':
-                    case 'ecdsa-with-SHA512':
-                        $key = $key
-                            ->withHash(preg_replace('#^ecdsa-with-#', '', strtolower($signatureAlgorithm)));
-                        break;
-                    default:
-                        throw new UnsupportedAlgorithmException('Signature algorithm unsupported');
-                }
-                break;
-            case 'id-dsa':
-                $key = DSA::loadFormat('PKCS8', $publicKey);
-                switch ($signatureAlgorithm) {
-                    case 'id-dsa-with-sha1':
-                    case 'id-dsa-with-sha224':
-                    case 'id-dsa-with-sha256':
-                        $key = $key
-                            ->withHash(preg_replace('#^id-dsa-with-#', '', strtolower($signatureAlgorithm)));
-                        break;
-                    default:
-                        throw new UnsupportedAlgorithmException('Signature algorithm unsupported');
-                }
-                break;
-            default:
-                throw new UnsupportedAlgorithmException('Public key algorithm unsupported');
-        }
+        $store = new \ReflectionProperty(NewX509::class, 'CAs');
+        $oldCAs = $store->getValue();
+        $oldDate = NewX509::getTargetValidationDate();
+        $oldStrictDNComparison = NewX509::isStrictDNComparisonEnabled();
+        $oldNameConstraints = NewX509::isCheckNameConstraintsEnabled();
 
-        return $key->verify($signatureSubject, $signature);
+        NewX509::clearCAStore();
+        foreach ($this->newCAs as $ca) {
+            NewX509::addCA($ca);
+        }
+        // phpseclib 3 doesn't check whether or not certs have expired when validating signatures
+        NewX509::setTargetValidationDate(null);
+        // phpseclib 3 compared DNs by their string representation when FILE_X509_IGNORE_TYPE was defined
+        if (defined('FILE_X509_IGNORE_TYPE')) {
+            NewX509::looseDNComparison();
+        } else {
+            NewX509::strictDNComparison();
+        }
+        // phpseclib/phpseclib:~3.0 does not check name constraints whereas (currently) phpseclib/phpseclib3_compat does
+        //NewX509::ignoreNameConstraints();
+
+        try {
+            return self::withURLFetchCallback($callback);
+        } finally {
+            // phpseclib 3 adds the intermediate certs it fetched via the authority info access extension to its CAs
+            foreach (array_slice(NewX509::getCAs(), count($this->newCAs)) as $ca) {
+                $temp = new self();
+                $cert = $temp->loadX509($ca->getEncoded());
+                if (is_array($cert)) {
+                    $this->CAs[] = $cert;
+                    $this->newCAs[] = $temp->loaded;
+                }
+            }
+
+            $store->setValue(null, $oldCAs);
+            NewX509::setTargetValidationDate($oldDate);
+            if ($oldStrictDNComparison) {
+                NewX509::strictDNComparison();
+            } else {
+                NewX509::looseDNComparison();
+            }
+            if ($oldNameConstraints) {
+                NewX509::checkNameConstraints();
+            } else {
+                NewX509::ignoreNameConstraints();
+            }
+        }
+    }
+
+    /**
+     * Calls $callback with phpseclib 4's URL fetch callback set the way phpseclib 3 fetched URLs
+     *
+     * phpseclib 3 fetches intermediate certs from any URL unless told otherwise whereas phpseclib 4 only fetches them
+     * from URLs that the URL fetch callback approves of. Reflection is used to restore phpseclib 4's URL fetch
+     * callback afterwards because phpseclib 4 doesn't have a public method that returns it
+     */
+    private static function withURLFetchCallback(\Closure $callback): mixed
+    {
+        $fetchCallback = new \ReflectionProperty(NewX509::class, 'urlFetchCallback');
+        $oldFetchCallback = $fetchCallback->getValue();
+        NewX509::setURLFetchCallback(self::$disable_url_fetch ? fn () => false : (self::$urlFetchCallback ?? fn () => true));
+        try {
+            return $callback();
+        } finally {
+            $fetchCallback->setValue(null, $oldFetchCallback);
+        }
     }
 
     /**
@@ -1140,7 +1035,7 @@ class X509
      */
     public static function setRecurLimit(int $count): void
     {
-        self::$recur_limit = $count;
+        NewX509::setRecurLimit($count);
     }
 
     /**
@@ -1160,93 +1055,18 @@ class X509
     }
 
     /**
-     * Validates an intermediate cert as identified via authority info access extension
+     * Sets the callback that decides which URLs intermediate certs can be fetched from
      *
-     * See https://tools.ietf.org/html/rfc4325 for more info
-     */
-    private function testForIntermediate(bool $caonly, int $count): bool
-    {
-        $opts = $this->getExtension('id-pe-authorityInfoAccess');
-        if (!is_array($opts)) {
-            return false;
-        }
-        foreach ($opts as $opt) {
-            if ($opt['accessMethod'] == 'id-ad-caIssuers') {
-                // accessLocation is a GeneralName. GeneralName fields support stuff like email addresses, IP addresses, LDAP,
-                // etc, but we're only supporting URI's. URI's and LDAP are the only thing https://tools.ietf.org/html/rfc4325
-                // discusses
-                if (isset($opt['accessLocation']['uniformResourceIdentifier'])) {
-                    $url = $opt['accessLocation']['uniformResourceIdentifier'];
-                    break;
-                }
-            }
-        }
-
-        if (!isset($url)) {
-            return false;
-        }
-
-        if ($count == 0) {
-            self::$urlFetchDeadline = microtime(true) + self::$urlFetchTimeout;
-        }
-        $cert = static::fetchURL($url, self::$urlFetchDeadline);
-        if (!is_string($cert)) {
-            return false;
-        }
-
-        $parent = new static();
-        $parent->CAs = $this->CAs;
-        /*
-         "Conforming applications that support HTTP or FTP for accessing
-          certificates MUST be able to accept .cer files and SHOULD be able
-          to accept .p7c files." -- https://tools.ietf.org/html/rfc4325
-
-         A .p7c file is 'a "certs-only" CMS message as specified in RFC 2797"
-
-         These are currently unsupported
-        */
-        if (!is_array($parent->loadX509($cert))) {
-            return false;
-        }
-        if (!$parent->validateSignatureCountable($caonly, ++$count)) {
-            return false;
-        }
-
-        $this->CAs[] = $parent->currentCert;
-        //$this->loadCA($cert);
-
-        return true;
-    }
-
-    /**
-     * Fetches a URL
-     *
-     * If a fetch callback is set via setURLFetchCallback(), the host is resolved
-     * once and the connection is pinned to that IP (the callback judges the
-     * resolved IP, preventing DNS-rebinding bypass).
-     */
-    private static function fetchURL(string $url, ?float $deadline = null): string|false
-    {
-        if (self::$disable_url_fetch) {
-            return false;
-        }
-
-        $method = new \ReflectionMethod(NewX509::class, 'fetchURL');
-        $result = $method->invoke(null, $url, $deadline);
-        return $result ?? false;
-    }
-
-    /**
-     * Returns the OID corresponding to a name
+     * The callback is passed the host, the IP address it resolved to, the port and the scheme and returns true if
+     * the URL can be fetched. null (the default) lets intermediate certs be fetched from any URL.
      */
     public static function setURLFetchCallback(?callable $callback): void
     {
-        NewX509::setURLFetchCallback(match (true) {
-            $callback === null => fn () => true,
+        self::$urlFetchCallback = match (true) {
+            $callback === null => null,
             $callback instanceof \Closure => $callback,
             default => \Closure::fromCallable($callback),
-        });
-        static::$urlFetchCallbackSet = true;
+        };
     }
 
     /**
@@ -1796,6 +1616,7 @@ class X509
 
         $currentCert = $this->currentCert ?? null;
         $signatureSubject = $this->signatureSubject ?? null;
+        $loaded = $this->loaded;
 
         $reflection = new \ReflectionProperty($issuer->privateKey, 'key');
         $v4Key = $reflection->getValue($issuer->privateKey);
@@ -1965,6 +1786,7 @@ class X509
 
         $this->currentCert = $currentCert;
         $this->signatureSubject = $signatureSubject;
+        $this->loaded = $loaded;
 
         return $result;
     }
@@ -1982,6 +1804,7 @@ class X509
             unset($this->currentCert);
             unset($this->currentKeyIdentifier);
             unset($this->signatureSubject);
+            $this->loaded = null;
             $this->currentCert = $spkac;
             return $spkac;
         }
@@ -1990,8 +1813,10 @@ class X509
             $constructed = SPKAC::load($spkac);
             $this->signatureSubject = $constructed['publicKeyAndChallenge']->getEncoded();
             $this->currentCert = $constructed->toArray();
+            $this->loaded = $constructed;
         } catch (\Exception $e) {
             unset($this->currentCert, $this->signatureSubject);
+            $this->loaded = null;
             return false;
         }
 
@@ -2019,6 +1844,7 @@ class X509
 
         $currentCert = $this->currentCert ?? null;
         $signatureSubject = $this->signatureSubject ?? null;
+        $loaded = $this->loaded;
 
         $reflection = new \ReflectionProperty($this->privateKey, 'key');
         $v4Key = $reflection->getValue($this->privateKey);
@@ -2065,6 +1891,7 @@ class X509
 
         $this->currentCert = $currentCert;
         $this->signatureSubject = $signatureSubject;
+        $this->loaded = $loaded;
 
         return $result;
     }
@@ -2101,6 +1928,7 @@ class X509
             unset($this->currentCert);
             unset($this->currentKeyIdentifier);
             unset($this->signatureSubject);
+            $this->loaded = null;
             $this->dn = $csr['certificationRequestInfo']['subject'];
             if (!isset($this->dn)) {
                 return false;
@@ -2114,8 +1942,10 @@ class X509
         try {
             $this->signatureSubject = $constructed['certificationRequestInfo']->getEncoded();
             $this->currentCert = $constructed->toArray();
+            $this->loaded = $constructed;
         } catch (\Exception $e) {
             unset($this->currentCert);
+            $this->loaded = null;
             return false;
         }
 
@@ -2170,6 +2000,7 @@ class X509
 
         $currentCert = $this->currentCert ?? null;
         $signatureSubject = $this->signatureSubject ?? null;
+        $loaded = $this->loaded;
 
         $reflection = new \ReflectionProperty($this->privateKey, 'key');
         $v4Key = $reflection->getValue($this->privateKey);
@@ -2211,6 +2042,7 @@ class X509
 
         $this->currentCert = $currentCert;
         $this->signatureSubject = $signatureSubject;
+        $this->loaded = $loaded;
 
         return $result;
     }
@@ -2274,8 +2106,12 @@ class X509
         if (is_array($crl)) {
             $this->currentCert = $crl;
             unset($this->signatureSubject);
+            $this->loaded = null;
             return $crl;
         }
+        // the CRL object that's passed through to has to be separate from the one that's converted to an array
+        // because converting the revoked certificates modifies the CRL object, which then changes its encoding
+        $this->loaded = CRL::load($crl, $mode);
         $crl = CRL::load($crl, $mode);
         $this->signatureSubject = $crl['tbsCertList']->getEncoded();
         try {
@@ -2311,6 +2147,7 @@ class X509
             return $this->currentCert;
         } catch (\Exception $e) {
             unset($this->currentCert);
+            $this->loaded = null;
             return false;
         }
     }
@@ -2346,6 +2183,7 @@ class X509
 
         $currentCert = $this->currentCert ?? null;
         $signatureSubject = $this->signatureSubject ?? null;
+        $loaded = $this->loaded;
 
         $reflection = new \ReflectionProperty($issuer->privateKey, 'key');
         $v4Key = $reflection->getValue($issuer->privateKey);
@@ -2466,6 +2304,7 @@ class X509
 
         $this->currentCert = $currentCert;
         $this->signatureSubject = $signatureSubject;
+        $this->loaded = $loaded;
 
         return $result;
     }
@@ -2558,8 +2397,7 @@ class X509
      */
     public static function setURLFetchTimeout(int|float $timeout): void
     {
-        Newx509::setURLFetchTimeout($timeout);
-        self::$urlFetchTimeout = $timeout;
+        NewX509::setURLFetchTimeout($timeout);
     }
 
     /**
@@ -2579,6 +2417,6 @@ class X509
      */
     public static function setURLFetchConnectTimeout(int|float $timeout): void
     {
-        NewX509::setURLFetchMaxSize($timeout);
+        NewX509::setURLFetchConnectTimeout($timeout);
     }
 }

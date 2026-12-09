@@ -13,3 +13,8 @@ replaceFileContents('tests/Unit/Crypt/ChaCha20Test.php', '~ public function test
 replaceFileContents('tests/Unit/Crypt/ChaCha20Test.php', '~ public function test262~', ' private function skiptest262');
 // getConnectionByResourceId() returns the phpseclib 4 object and not the phpseclib3_compat object
 replaceFileContents('tests/Unit/Net/SSH2ResourceIdTest.php', '~ public function testResourceIdIdentifiesTheConnection~', ' private function skiptestResourceIdIdentifiesTheConnection');
+// phpseclib3_compat passes validateSignature() through to phpseclib 4 so it's phpseclib 4's URL fetch deadline that needs to be reset
+replaceFileContents('tests/Unit/File/X509/X509Test.php', "~self::setVar\\(new X509\\(\\), 'urlFetchDeadline', null\\);~", "self::setVar(new \\\\phpseclib4\\\\File\\\\X509(), 'urlFetchDeadline', null);");
+// these call phpseclib 3's private fetchURL() / testForIntermediate() methods, which phpseclib3_compat doesn't have since
+// phpseclib 4 does the URL fetching. phpseclib 4 has the same tests
+replaceFileContents('tests/Unit/File/X509/X509Test.php', '~ public function (testURLFetch\w+|testIntermediateURLFetchesShareTheTimeout)~', ' private function skip$1');
