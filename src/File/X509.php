@@ -27,14 +27,11 @@ namespace phpseclib3\File;
 use phpseclib3\Math\BigInteger;
 use phpseclib3\File\ASN1\Element;
 use phpseclib3\Crypt\{Common\PrivateKey, Common\PublicKey, EC, DSA, RSA};
-use phpseclib3\Exception\UnsupportedAlgorithmException;
 
 use phpseclib4\Common\Functions\Arrays;
 use phpseclib4\Crypt\{Hash, PublicKeyLoader, RSA as NewRSA};
 use phpseclib4\Crypt\Common\PublicKey as NewPublicKey;
-use phpseclib4\Exception\{CharacterConversionException,
-    InvalidStateException,
-    UnsupportedAlgorithmException as NewUnsupportedAlgorithmException};
+use phpseclib4\Exception\CharacterConversionException;
 use phpseclib4\File\ASN1\Element as NewElement;
 use phpseclib4\File\{ASN1 as NewASN1, X509 as NewX509, CRL, CSR, SPKAC};
 use phpseclib4\File\ASN1\Types\{BaseString, BaseType, Choice, OID, UTF8String};
@@ -937,15 +934,11 @@ class X509
             return null;
         }
 
-        try {
-            return match (true) {
-                $this->loaded instanceof NewX509 => $this->withCAStore(fn () => $this->loaded->validateSignature($caonly)),
-                $this->loaded instanceof CRL => $this->withCAStore(fn () => $this->loaded->validateSignature()),
-                default => $this->loaded->validateSignature()
-            };
-        } catch (NewUnsupportedAlgorithmException $e) {
-            throw new UnsupportedAlgorithmException($e->getMessage(), 0, $e);
-        }
+        return match (true) {
+            $this->loaded instanceof NewX509 => $this->withCAStore(fn () => $this->loaded->validateSignature($caonly)),
+            $this->loaded instanceof CRL => $this->withCAStore(fn () => $this->loaded->validateSignature()),
+            default => $this->loaded->validateSignature()
+        };
     }
 
     /**
@@ -1476,11 +1469,9 @@ class X509
         if (isset($oldMapping) && $oldMapping === $mapping) {
             return;
         }
-        try {
-            NewX509::registerExtension($id, $mapping);
-        } catch (InvalidStateException $e) {
-            throw new \RuntimeException($e->getMessage());
-        }
+        // phpseclib 4 throws an InvalidStateException, which extends \RuntimeException, if the extension has already
+        // been registered with a different mapping
+        NewX509::registerExtension($id, $mapping);
     }
 
     /**
@@ -1621,11 +1612,7 @@ class X509
         $reflection = new \ReflectionProperty($issuer->privateKey, 'key');
         $v4Key = $reflection->getValue($issuer->privateKey);
 
-        try {
-            $signatureAlgorithm = self::identifySignatureAlgorithmHelper($v4Key);
-        } catch (NewUnsupportedAlgorithmException $e) {
-            throw new UnsupportedAlgorithmException($e->getMessage());
-        }
+        $signatureAlgorithm = self::identifySignatureAlgorithmHelper($v4Key);
 
         if (isset($subject->currentCert) && is_array($subject->currentCert) && isset($subject->currentCert['tbsCertificate'])) {
             $this->currentCert = $subject->currentCert;
@@ -1849,11 +1836,7 @@ class X509
         $reflection = new \ReflectionProperty($this->privateKey, 'key');
         $v4Key = $reflection->getValue($this->privateKey);
 
-        try {
-            $signatureAlgorithm = self::identifySignatureAlgorithmHelper($v4Key);
-        } catch (NewUnsupportedAlgorithmException $e) {
-            throw new UnsupportedAlgorithmException($e->getMessage());
-        }
+        $signatureAlgorithm = self::identifySignatureAlgorithmHelper($v4Key);
 
         // re-signing a SPKAC seems silly but since everything else supports re-signing why not?
         if (isset($this->currentCert) && is_array($this->currentCert) && isset($this->currentCert['publicKeyAndChallenge'])) {
@@ -2005,11 +1988,7 @@ class X509
         $reflection = new \ReflectionProperty($this->privateKey, 'key');
         $v4Key = $reflection->getValue($this->privateKey);
 
-        try {
-            $signatureAlgorithm = self::identifySignatureAlgorithmHelper($v4Key);
-        } catch (NewUnsupportedAlgorithmException $e) {
-            throw new UnsupportedAlgorithmException($e->getMessage());
-        }
+        $signatureAlgorithm = self::identifySignatureAlgorithmHelper($v4Key);
 
         if (isset($this->currentCert) && is_array($this->currentCert) && isset($this->currentCert['certificationRequestInfo'])) {
             $this->currentCert['signatureAlgorithm'] = $signatureAlgorithm;
@@ -2188,11 +2167,7 @@ class X509
         $reflection = new \ReflectionProperty($issuer->privateKey, 'key');
         $v4Key = $reflection->getValue($issuer->privateKey);
 
-        try {
-            $signatureAlgorithm = self::identifySignatureAlgorithmHelper($v4Key);
-        } catch (NewUnsupportedAlgorithmException $e) {
-            throw new UnsupportedAlgorithmException($e->getMessage());
-        }
+        $signatureAlgorithm = self::identifySignatureAlgorithmHelper($v4Key);
 
         $thisUpdate = new \DateTimeImmutable('now', new \DateTimeZone(@date_default_timezone_get()));
         $thisUpdate = !empty($this->startDate) ? $this->startDate : $thisUpdate->format('D, d M Y H:i:s O');

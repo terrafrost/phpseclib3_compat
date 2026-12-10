@@ -30,34 +30,20 @@ declare(strict_types=1);
 
 namespace phpseclib3\Net;
 
+use phpseclib3\Common\ExceptionConverter;
 use phpseclib3\Crypt\Common\AsymmetricKey;
 use phpseclib3\Crypt\Common\PrivateKey;
 use phpseclib3\Exception\{
-    ConnectionClosedException,
-    InsufficientSetupException,
-    InvalidPacketLengthException,
-    NoSupportedAlgorithmsException,
     TimeoutException,
-    UnableToConnectException,
-    UnsupportedAlgorithmException,
-    UnsupportedCurveException
+    UnableToConnectException
 };
 use phpseclib3\System\SSH\Agent;
 use phpseclib3\System\SSH\Agent\Identity;
 use phpseclib4\Exception\{
-    ConnectionClosedException as ConnectionClosedExceptionNew,
-    InvalidArgumentException,
     InvalidModeException,
-    InvalidPacketLengthException as InvalidPacketLengthExceptionNew,
     InvalidStateException,
-    LengthException,
-    NoSupportedAlgorithmsException as NoSupportedAlgorithmsExceptionNew,
     ServiceUnavailableException,
-    TimeoutException as TimeoutExceptionNew,
-    UnexpectedValueException,
-    UnsupportedAlgorithmException as UnsupportedAlgorithmExceptionNew,
-    UnsupportedCurveException as UnsupportedCurveExceptionNew,
-    UnsupportedValueException
+    UnexpectedValueException
 };
 use phpseclib4\Net\SSH2 as SSH2New;
 
@@ -143,37 +129,16 @@ class SSH2
     }
 
     /**
-     * Converts the phpseclib 4 exceptions SSH2 can throw to phpseclib 3 ones
-     *
-     * Most of these map one to one. The ones that don't depend on which method threw them.
+     * Converts phpseclib 4 exceptions to phpseclib 3 exceptions
      */
-    protected function convertException(\Throwable $e, string $name): \Throwable
+    protected function convertException(\Throwable $e): \Throwable
     {
-        $message = $e->getMessage();
-        return match (true) {
-            // phpseclib 4 sometimes throws an UnexpectedValueException when a read times out whereas phpseclib 3
-            // throws a TimeoutException
-            $e instanceof UnexpectedValueException && $this->ssh->isTimeout() => new TimeoutException($message),
-            $e instanceof ConnectionClosedExceptionNew => new ConnectionClosedException($message),
-            $e instanceof TimeoutExceptionNew => new TimeoutException($message),
-            $e instanceof NoSupportedAlgorithmsExceptionNew => new NoSupportedAlgorithmsException($message),
-            $e instanceof UnsupportedAlgorithmExceptionNew => new UnsupportedAlgorithmException($message),
-            $e instanceof UnsupportedCurveExceptionNew => new UnsupportedCurveException($message),
-            $e instanceof InvalidPacketLengthExceptionNew => new InvalidPacketLengthException($message),
-            // the only place phpseclib 4's SSH2 throws this, outside of login(), is when it can't connect
-            $e instanceof ServiceUnavailableException && in_array($name, ['copy', 'posix_rename', 'statvfs', 'hardlink'], true) => new \RuntimeException($message),
-            $e instanceof ServiceUnavailableException => new UnableToConnectException($message),
-            // eg. "Cannot connect to SSH 1.99 servers"
-            $e instanceof UnsupportedValueException && str_starts_with($name, '__') => new UnableToConnectException($message),
-            $e instanceof UnsupportedValueException => new \RuntimeException($message),
-            // eg. "Please close the channel (1) before trying to open it again"
-            $e instanceof InvalidStateException && in_array($name, ['openShell', 'read', 'write'], true) => new InsufficientSetupException($message),
-            $e instanceof InvalidStateException => new \RuntimeException($message),
-            $e instanceof InvalidArgumentException => new \InvalidArgumentException($message),
-            $e instanceof LengthException => new \LengthException($message),
-            $e instanceof UnexpectedValueException => new \UnexpectedValueException($message),
-            default => $e
-        };
+        // phpseclib 4 sometimes throws an UnexpectedValueException when a read times out whereas phpseclib 3
+        // throws a TimeoutException
+        if ($e instanceof UnexpectedValueException && $this->ssh->isTimeout()) {
+            return new TimeoutException($e->getMessage(), 0, $e);
+        }
+        return ExceptionConverter::convert($e);
     }
 
     /**
@@ -206,7 +171,7 @@ class SSH2
         try {
             return $this->ssh->$name(...self::convertArgs($args));
         } catch (\Throwable $e) {
-            throw $this->convertException($e, $name);
+            throw $this->convertException($e);
         }
     }
 
@@ -229,7 +194,7 @@ class SSH2
             $this->logError($e);
             return false;
         } catch (\Throwable $e) {
-            throw $this->convertException($e, 'login');
+            throw $this->convertException($e);
         }
     }
 
@@ -252,7 +217,7 @@ class SSH2
             $this->logError($e);
             return false;
         } catch (\Throwable $e) {
-            throw $this->convertException($e, 'exec');
+            throw $this->convertException($e);
         }
         // phpseclib 4 returns null when a callback is used; phpseclib 3 returns true
         return $result ?? true;

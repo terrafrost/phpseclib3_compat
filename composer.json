@@ -27,7 +27,10 @@
   "autoload": {
     "psr-4": {
       "phpseclib3\\": "src/"
-    }
+    },
+    "files": [
+      "src/bootstrap.php"
+    ]
   },
   "autoload-dev": {
     "psr-4": {

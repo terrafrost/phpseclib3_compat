@@ -29,6 +29,7 @@ declare(strict_types=1);
 
 namespace phpseclib3\Crypt;
 
+use phpseclib3\Common\ExceptionConverter;
 use phpseclib3\Crypt\Common\AsymmetricKey;
 use phpseclib3\Crypt\DSA\{Parameters, PrivateKey, PublicKey};
 use phpseclib4\Crypt\{DSA as DSANew, Hash as Hash2};
@@ -64,7 +65,7 @@ abstract class DSA extends AsymmetricKey
                 // vice versa) whereas phpseclib 3 returns false
                 return false;
             }
-            throw static::convertKeyException($e, $name, $args, $this);
+            throw ExceptionConverter::convert($e);
         }
         // this bit is needed for DSA::withHash(), DSA::getParameters(), etc
         if ($result instanceof DSANew) {
@@ -98,7 +99,7 @@ abstract class DSA extends AsymmetricKey
         try {
             $result = (static::newClass())::$name(...$args);
         } catch (\Throwable $e) {
-            throw static::convertKeyException($e, $name, $args);
+            throw ExceptionConverter::convert($e);
         }
         // this bit is needed for DSA::createKey(), DSA::loadFormat(), etc.
         if ($result instanceof DSANew) {

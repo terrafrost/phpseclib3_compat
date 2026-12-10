@@ -16,10 +16,9 @@ declare(strict_types=1);
 
 namespace phpseclib3\Math;
 
+use phpseclib3\Common\ExceptionConverter;
 use phpseclib3\Math\BinaryField\Integer;
 use phpseclib3\Math\Common\FiniteField;
-use phpseclib4\Exception\ResourceLimitException;
-use phpseclib4\Exception\UnsupportedValueException;
 use phpseclib4\Math\BigInteger as BigIntegerNew;
 use phpseclib4\Math\BinaryField as BinaryFieldNew;
 use phpseclib4\Math\BinaryField\Integer as IntegerNew;
@@ -47,15 +46,10 @@ class BinaryField extends FiniteField
      */
     public function __construct(int ...$indices)
     {
-        // phpseclib 3 threw \OutOfBoundsException for degrees > 571 and \InvalidArgumentException for
-        // degrees < 1 / out of range exponents. ResourceLimitException extends UnsupportedValueException
-        // so it has to be caught first
         try {
             $this->value = new BinaryFieldNew(...$indices);
-        } catch (ResourceLimitException $e) {
-            throw new \OutOfBoundsException($e->getMessage(), $e->getCode(), $e);
-        } catch (UnsupportedValueException $e) {
-            throw new \InvalidArgumentException($e->getMessage(), $e->getCode(), $e);
+        } catch (\Throwable $e) {
+            throw ExceptionConverter::convert($e);
         }
     }
 

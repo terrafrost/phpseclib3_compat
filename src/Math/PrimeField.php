@@ -16,9 +16,9 @@ declare(strict_types=1);
 
 namespace phpseclib3\Math;
 
+use phpseclib3\Common\ExceptionConverter;
 use phpseclib3\Math\Common\FiniteField;
 use phpseclib3\Math\PrimeField\Integer;
-use phpseclib4\Exception\InvalidArgumentException;
 use phpseclib4\Math\BigInteger as BigIntegerNew;
 use phpseclib4\Math\PrimeField as PrimeFieldNew;
 use phpseclib4\Math\PrimeField\Integer as IntegerNew;
@@ -46,9 +46,8 @@ class PrimeField extends FiniteField
     {
         try {
             $this->value = new PrimeFieldNew($modulo->toNew());
-        } catch (InvalidArgumentException $e) {
-            // phpseclib 3 threw \UnexpectedValueException when the modulo wasn't prime
-            throw new \UnexpectedValueException($e->getMessage(), $e->getCode(), $e);
+        } catch (\Throwable $e) {
+            throw ExceptionConverter::convert($e);
         }
     }
 

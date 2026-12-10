@@ -26,25 +26,12 @@ declare(strict_types=1);
 
 namespace phpseclib3\Crypt;
 
+use phpseclib3\Common\ExceptionConverter;
 use phpseclib3\Crypt\Common\AsymmetricKey;
 use phpseclib3\Crypt\DH\{Parameters, PrivateKey, PublicKey};
-use phpseclib3\Exception\{
-    BadConfigurationException,
-    NoKeyLoadedException,
-    UnsupportedFormatException,
-    UnsupportedOperationException
-};
+use phpseclib3\Exception\NoKeyLoadedException;
 use phpseclib3\Math\BigInteger;
 use phpseclib4\Crypt\DH as DHNew;
-use phpseclib4\Exception\{
-    BadConfigurationException as BadConfigurationExceptionNew,
-    BadMethodCallException,
-    InvalidArgumentException,
-    NoKeyLoadedException as NoKeyLoadedExceptionNew,
-    PasswordNeededException,
-    UnsupportedAlgorithmException,
-    UnsupportedValueException
-};
 use phpseclib4\Math\BigInteger as BigIntegerNew;
 
 /**
@@ -73,14 +60,8 @@ abstract class DH extends AsymmetricKey
         $emptyPassword = $this->preparePassword($name, $args);
         try {
             $result = $this->keyForCall($name, $args)->$name(...$args);
-        } catch (BadMethodCallException $e) {
-            // withHash() / getHash(), which DH doesn't use
-            throw new UnsupportedOperationException($e->getMessage());
-        } catch (UnsupportedValueException $e) {
-            // eg. toString() with an unknown format
-            throw new UnsupportedFormatException($e->getMessage());
-        } catch (InvalidArgumentException $e) {
-            throw new \InvalidArgumentException($e->getMessage());
+        } catch (\Throwable $e) {
+            throw ExceptionConverter::convert($e);
         }
         return self::wrap($result, $emptyPassword);
     }
@@ -121,18 +102,8 @@ abstract class DH extends AsymmetricKey
         unset($arg);
         try {
             $result = DHNew::$name(...$args);
-        } catch (NoKeyLoadedExceptionNew | PasswordNeededException $e) {
-            // v3 throws NoKeyLoadedException when a key is encrypted and no password (or the wrong one) is given
-            throw new NoKeyLoadedException($e->getMessage());
-        } catch (BadMethodCallException $e) {
-            // eg. createParameters() / createKey() being called from a final class
-            throw new \RuntimeException($e->getMessage());
-        } catch (InvalidArgumentException | UnsupportedAlgorithmException $e) {
-            // eg. invalid / unknown parameters or mismatched keys being passed to computeSecret()
-            throw new \InvalidArgumentException($e->getMessage());
-        } catch (BadConfigurationExceptionNew $e) {
-            // eg. computeSecret() with a forced engine that can't be used
-            throw new BadConfigurationException($e->getMessage());
+        } catch (\Throwable $e) {
+            throw ExceptionConverter::convert($e);
         }
         // v4 can't tell DH keys and DH parameters apart here because DH keys don't implement Common\PrivateKey or
         // Common\PublicKey (DH keys can't sign / verify)

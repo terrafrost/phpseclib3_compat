@@ -35,25 +35,13 @@ declare(strict_types=1);
 
 namespace phpseclib3\Crypt;
 
+use phpseclib3\Common\ExceptionConverter;
 use phpseclib3\Crypt\Common\BlockCipher;
-use phpseclib3\Exception\{
-    BadDecryptionException,
-    BadModeException,
-    InconsistentSetupException,
-    InsufficientSetupException,
-    UnsupportedAlgorithmException
-};
+use phpseclib3\Exception\BadModeException;
 use phpseclib4\Crypt\Blowfish as BlowfishNew;
 use phpseclib4\Exception\{
-    BadConfigurationException,
-    BadDecryptionException as BadDecryptionExceptionNew,
-    BadMethodCallException,
     InvalidArgumentException,
-    InvalidModeException,
-    InvalidStateException,
-    LengthException,
-    ResourceLimitException,
-    UnsupportedAlgorithmException as UnsupportedAlgorithmExceptionNew
+    InvalidModeException
 };
 
 /**
@@ -75,11 +63,7 @@ class Blowfish extends BlockCipher
             $this->cipher = new BlowfishNew($mode);
         } catch (InvalidModeException | InvalidArgumentException $e) {
             // v4 throws InvalidArgumentException for unknown modes and for stream mode and InvalidModeException
-            // for GCM (Blowfish's block size is too small for it). v3 throws BadModeException for unknown modes and
-            // GCM but Blowfish's own constructor throws \InvalidArgumentException for stream mode
-            if ($e instanceof InvalidArgumentException && strtolower($mode) === 'stream') {
-                throw new \InvalidArgumentException($e->getMessage());
-            }
+            // for GCM (Blowfish's block size is too small for it). v3 throws BadModeException for all of them
             throw new BadModeException($e->getMessage());
         }
     }
@@ -91,55 +75,20 @@ class Blowfish extends BlockCipher
     {
         try {
             return BlowfishNew::bcrypt_pbkdf($pass, $salt, $keylen, $rounds);
-        } catch (BadConfigurationException $e) {
-            // bcrypt isn't supported on 32-bit versions of PHP
-            throw new \RuntimeException($e->getMessage());
+        } catch (\Throwable $e) {
+            throw ExceptionConverter::convert($e);
         }
     }
 
     /**
-     * Passes calls through to phpseclib4\Crypt\Blowfish, converting phpseclib 4 exceptions to phpseclib 3 exceptions
-     *
-     * BadMethodCallException and InvalidArgumentException both extend InvalidStateException so they need to be
-     * caught before InvalidStateException is
+     * Passes calls through to phpseclib4\Crypt\Blowfish
      */
     public function __call(string $name, array $args): mixed
     {
-        $arg = $args[array_key_first($args)] ?? null;
         try {
             return self::engineResult($name, $this->cipher->$name(...self::engineArgs($name, $args)));
-        } catch (LengthException $e) {
-            // v4 uses LengthException both for unsupported key lengths (v3: \LengthException) and for keys that
-            // conflict with an earlier setKeyLength() / setKey() call (v3: InconsistentSetupException). Blowfish
-            // accepts keys of any size so any exception setKey() throws is a conflict. setKeyLength() checks the
-            // length before the parent class checks for conflicts so if the length is supported then the exception
-            // came from the conflict check
-            if ($name === 'setKey' || ($name === 'setKeyLength' && is_int($arg) && $arg >= 32 && $arg <= 448)) {
-                throw new InconsistentSetupException($e->getMessage());
-            }
-            throw new \LengthException($e->getMessage());
-        } catch (BadDecryptionExceptionNew $e) {
-            // v4 uses BadDecryptionException when the ciphertext isn't a multiple of the block size; v3 used
-            // \LengthException for that. v4 only does that check in paddable modes (ECB and CBC). bad padding and
-            // tag mismatches are BadDecryptionExceptions in both versions
-            if (
-                $name === 'decrypt' && is_string($arg) &&
-                in_array($this->cipher->getMode(), ['ecb', 'cbc'], true) &&
-                strlen($arg) % 8
-            ) {
-                throw new \LengthException($e->getMessage());
-            }
-            throw new BadDecryptionException($e->getMessage());
-        } catch (BadMethodCallException $e) {
-            throw new \BadMethodCallException($e->getMessage());
-        } catch (InvalidArgumentException | ResourceLimitException $e) {
-            // both are only thrown by setPassword() (missing bcrypt salt / iteration count too high)
-            throw new \RuntimeException($e->getMessage());
-        } catch (InvalidStateException $e) {
-            // missing key / IV / nonce / authentication tag
-            throw new InsufficientSetupException($e->getMessage());
-        } catch (UnsupportedAlgorithmExceptionNew $e) {
-            throw new UnsupportedAlgorithmException($e->getMessage());
+        } catch (\Throwable $e) {
+            throw ExceptionConverter::convert($e);
         }
     }
 }

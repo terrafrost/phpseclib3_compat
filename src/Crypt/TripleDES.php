@@ -32,24 +32,16 @@ declare(strict_types=1);
 
 namespace phpseclib3\Crypt;
 
+use phpseclib3\Common\ExceptionConverter;
 use phpseclib3\Crypt\Common\BlockCipher;
 use phpseclib3\Exception\{
-    BadDecryptionException,
     BadModeException,
-    InconsistentSetupException,
-    InsufficientSetupException,
-    UnsupportedAlgorithmException
+    InsufficientSetupException
 };
 use phpseclib4\Crypt\TripleDES as TripleDESNew;
 use phpseclib4\Exception\{
-    BadDecryptionException as BadDecryptionExceptionNew,
-    BadMethodCallException,
     InvalidArgumentException,
-    InvalidModeException,
-    InvalidStateException,
-    LengthException,
-    ResourceLimitException,
-    UnsupportedAlgorithmException as UnsupportedAlgorithmExceptionNew
+    InvalidModeException
 };
 
 /**
@@ -106,10 +98,7 @@ class TripleDES extends BlockCipher
     }
 
     /**
-     * Passes calls through to phpseclib4\Crypt\TripleDES, converting phpseclib 4 exceptions to phpseclib 3 exceptions
-     *
-     * BadMethodCallException and InvalidArgumentException both extend InvalidStateException so they need to be
-     * caught before InvalidStateException is
+     * Passes calls through to phpseclib4\Crypt\TripleDES
      */
     public function __call(string $name, array $args): mixed
     {
@@ -117,43 +106,10 @@ class TripleDES extends BlockCipher
             throw new InsufficientSetupException('No key has been defined - call setKey() first');
         }
 
-        $arg = $args[array_key_first($args)] ?? null;
         try {
             $result = self::engineResult($name, $this->cipher->$name(...self::engineArgs($name, $args)));
-        } catch (LengthException $e) {
-            // v4 uses LengthException both for unsupported key sizes (v3: \LengthException) and for keys that
-            // conflict with an earlier setKeyLength() / setKey() call. TripleDES::setKey() does its own conflict
-            // check, which throws a \LengthException in v3, but setKeyLength() conflicts are caught by the parent
-            // class, which throws InconsistentSetupException in v3. setKeyLength() checks the length before the
-            // parent class checks for conflicts so if the length is supported then the exception came from the
-            // conflict check
-            if ($name === 'setKeyLength' && in_array($arg, [128, 192], true)) {
-                throw new InconsistentSetupException($e->getMessage());
-            }
-            throw new \LengthException($e->getMessage());
-        } catch (BadDecryptionExceptionNew $e) {
-            // v4 uses BadDecryptionException when the ciphertext isn't a multiple of the block size; v3 used
-            // \LengthException for that, except in 3CBC mode, where both use BadDecryptionException. v4 only does
-            // that check in paddable modes (ECB and CBC). bad padding and tag mismatches are BadDecryptionExceptions
-            // in both versions
-            if (
-                $name === 'decrypt' && is_string($arg) && !$this->mode3cbc &&
-                in_array($this->cipher->getMode(), ['ecb', 'cbc'], true) &&
-                strlen($arg) % $this->cipher->getBlockLengthInBytes()
-            ) {
-                throw new \LengthException($e->getMessage());
-            }
-            throw new BadDecryptionException($e->getMessage());
-        } catch (BadMethodCallException $e) {
-            throw new \BadMethodCallException($e->getMessage());
-        } catch (InvalidArgumentException | ResourceLimitException $e) {
-            // both are only thrown by setPassword() (missing bcrypt salt / iteration count too high)
-            throw new \RuntimeException($e->getMessage());
-        } catch (InvalidStateException $e) {
-            // missing key / IV / nonce / authentication tag
-            throw new InsufficientSetupException($e->getMessage());
-        } catch (UnsupportedAlgorithmExceptionNew $e) {
-            throw new UnsupportedAlgorithmException($e->getMessage());
+        } catch (\Throwable $e) {
+            throw ExceptionConverter::convert($e);
         }
 
         if ($name === 'setKey' || $name === 'setPassword') {

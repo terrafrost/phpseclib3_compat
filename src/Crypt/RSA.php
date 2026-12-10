@@ -55,6 +55,7 @@ declare(strict_types=1);
 
 namespace phpseclib3\Crypt;
 
+use phpseclib3\Common\ExceptionConverter;
 use phpseclib3\Crypt\Common\AsymmetricKey;
 use phpseclib3\Crypt\RSA\{PrivateKey, PublicKey};
 use phpseclib3\Exception\UnsupportedFormatException;
@@ -194,7 +195,7 @@ abstract class RSA extends AsymmetricKey
             if ($name === 'verify' && $e instanceof KeyConstraintException && $this->origPadding & self::SIGNATURE_RELAXED_PKCS1) {
                 return false;
             }
-            throw static::convertKeyException($e, $name, $args, $this);
+            throw ExceptionConverter::convert($e);
         }
         // this bit is needed for RSA::withHash(), PublicKey::asPrivateKey(), etc
         if ($result instanceof RSA2) {
@@ -226,7 +227,7 @@ abstract class RSA extends AsymmetricKey
         try {
             $result = (static::newClass())::$name(...$args);
         } catch (\Throwable $e) {
-            throw static::convertKeyException($e, $name, $args);
+            throw ExceptionConverter::convert($e);
         }
         // this bit is needed for RSA::createKey(), RSA::loadFormat(), etc.
         if ($result instanceof RSA2) {

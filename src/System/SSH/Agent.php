@@ -32,14 +32,11 @@ declare(strict_types=1);
 
 namespace phpseclib3\System\SSH;
 
+use phpseclib3\Common\ExceptionConverter;
 use phpseclib3\Crypt\Common\AsymmetricKey;
 use phpseclib3\Crypt\Common\PublicKey;
-use phpseclib3\Exception\BadConfigurationException;
-use phpseclib3\Exception\UnsupportedAlgorithmException;
 use phpseclib3\Net\SSH2;
 use phpseclib3\System\SSH\Agent\Identity;
-use phpseclib4\Exception\BadConfigurationException as BadConfigurationExceptionNew;
-use phpseclib4\Exception\UnsupportedAlgorithmException as UnsupportedAlgorithmExceptionNew;
 use phpseclib4\System\SSH\Agent as AgentNew;
 use phpseclib4\System\SSH\Agent\Identity as IdentityNew;
 
@@ -97,20 +94,13 @@ class Agent
 
     /**
      * Calls a phpseclib 4 method, converting phpseclib 4 exceptions to phpseclib 3 exceptions
-     *
-     * Apart from BadConfigurationException and UnsupportedAlgorithmException, phpseclib 3's Agent only throws
-     * \RuntimeException's
      */
     public static function call(\Closure $callback): mixed
     {
         try {
             return $callback();
-        } catch (BadConfigurationExceptionNew $e) {
-            throw new BadConfigurationException($e->getMessage());
-        } catch (UnsupportedAlgorithmExceptionNew $e) {
-            throw new UnsupportedAlgorithmException($e->getMessage());
-        } catch (\phpseclib4\Exception\BaseException $e) {
-            throw new \RuntimeException($e->getMessage());
+        } catch (\Throwable $e) {
+            throw ExceptionConverter::convert($e);
         }
     }
 

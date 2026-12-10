@@ -116,7 +116,7 @@ class SCP extends SSH2
             // eg. "Unable to upload file. Not connected." or "Remote Filename cannot be blank"
             return false;
         } catch (\Throwable $e) {
-            throw $this->convertException($e, 'put');
+            throw $this->convertException($e);
         }
     }
 
@@ -145,7 +145,7 @@ class SCP extends SSH2
             // eg. "Unable to download file. Not connected." or "Response did not meet expected format"
             return false;
         } catch (\Throwable $e) {
-            throw $this->convertException($e, 'get');
+            throw $this->convertException($e);
         }
     }
 

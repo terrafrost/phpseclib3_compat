@@ -33,19 +33,9 @@ declare(strict_types=1);
 
 namespace phpseclib3\Crypt;
 
-use phpseclib3\Exception\{
-    InsufficientSetupException,
-    UnsupportedAlgorithmException
-};
+use phpseclib3\Common\ExceptionConverter;
 use phpseclib4\Crypt\Hash as HashNew;
-use phpseclib4\Exception\{
-    BadMethodCallException,
-    InvalidStateException,
-    LengthException,
-    UnexpectedValueException,
-    UnsupportedAlgorithmException as UnsupportedAlgorithmExceptionNew,
-    UnsupportedValueException
-};
+use phpseclib4\Exception\UnexpectedValueException;
 
 /**
  * We can't extend HashNew because of stuff like setNonce() and setKey() which, in phpseclib 4, accepts
@@ -69,17 +59,11 @@ class Hash
 
     public function __construct(string $hash = 'sha256')
     {
-        try {
-            $this->hash = new HashNew($hash);
-        } catch (UnsupportedAlgorithmExceptionNew $e) {
-            throw new UnsupportedAlgorithmException($e->getMessage());
-        }
+        $this->hash = new HashNew($hash);
     }
 
     /**
-     * Passes calls through to phpseclib4\Crypt\Hash, converting phpseclib 4 exceptions to phpseclib 3 exceptions
-     *
-     * BadMethodCallException extends InvalidStateException so it needs to be caught before InvalidStateException is
+     * Passes calls through to phpseclib4\Crypt\Hash
      */
     public function __call(string $name, array $args): mixed
     {
@@ -106,19 +90,8 @@ class Hash
 
         try {
             return $this->hash->$name(...$args);
-        } catch (UnsupportedAlgorithmExceptionNew $e) {
-            throw new UnsupportedAlgorithmException($e->getMessage());
-        } catch (LengthException $e) {
-            // eg. aes_cmac / umac keys that aren't 16 bytes long or nonces that aren't between 1 and 16 bytes long
-            throw new \LengthException($e->getMessage());
-        } catch (BadMethodCallException $e) {
-            throw new \BadMethodCallException($e->getMessage());
-        } catch (InvalidStateException $e) {
-            // eg. aes_cmac / umac without a key or umac without a nonce
-            throw new InsufficientSetupException($e->getMessage());
-        } catch (UnexpectedValueException | UnsupportedValueException $e) {
-            // eg. aes_cmac / umac with a resource, which v3 doesn't support at all
-            throw new \UnexpectedValueException($e->getMessage());
+        } catch (\Throwable $e) {
+            throw ExceptionConverter::convert($e);
         }
     }
 

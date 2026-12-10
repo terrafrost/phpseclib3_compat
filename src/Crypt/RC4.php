@@ -38,23 +38,9 @@ declare(strict_types=1);
 
 namespace phpseclib3\Crypt;
 
+use phpseclib3\Common\ExceptionConverter;
 use phpseclib3\Crypt\Common\StreamCipher;
-use phpseclib3\Exception\{
-    BadDecryptionException,
-    InconsistentSetupException,
-    InsufficientSetupException,
-    UnsupportedAlgorithmException
-};
 use phpseclib4\Crypt\RC4 as RC4New;
-use phpseclib4\Exception\{
-    BadDecryptionException as BadDecryptionExceptionNew,
-    BadMethodCallException,
-    InvalidArgumentException,
-    InvalidStateException,
-    LengthException,
-    ResourceLimitException,
-    UnsupportedAlgorithmException as UnsupportedAlgorithmExceptionNew
-};
 
 /**
  * Pure-PHP implementation of RC4.
@@ -84,40 +70,14 @@ class RC4 extends StreamCipher
     }
 
     /**
-     * Passes calls through to phpseclib4\Crypt\RC4, converting phpseclib 4 exceptions to phpseclib 3 exceptions
-     *
-     * BadMethodCallException and InvalidArgumentException both extend InvalidStateException so they need to be
-     * caught before InvalidStateException is
+     * Passes calls through to phpseclib4\Crypt\RC4
      */
     public function __call(string $name, array $args): mixed
     {
-        $arg = $args[array_key_first($args)] ?? null;
         try {
             return self::engineResult($name, $this->cipher->$name(...self::engineArgs($name, $args)));
-        } catch (LengthException $e) {
-            // v4 uses LengthException both for unsupported key sizes (v3: \LengthException) and for keys that
-            // conflict with an earlier setKeyLength() / setKey() call (v3: InconsistentSetupException). RC4 checks
-            // the size of the key before the parent class checks for conflicts so if the size is supported then the
-            // exception came from the conflict check
-            if (
-                ($name === 'setKey' && is_string($arg) && strlen($arg) >= 1 && strlen($arg) <= 256) ||
-                ($name === 'setKeyLength' && is_int($arg) && $arg >= 8 && $arg <= 2048)
-            ) {
-                throw new InconsistentSetupException($e->getMessage());
-            }
-            throw new \LengthException($e->getMessage());
-        } catch (BadDecryptionExceptionNew $e) {
-            throw new BadDecryptionException($e->getMessage());
-        } catch (BadMethodCallException $e) {
-            throw new \BadMethodCallException($e->getMessage());
-        } catch (InvalidArgumentException | ResourceLimitException $e) {
-            // both are only thrown by setPassword() (missing bcrypt salt / iteration count too high)
-            throw new \RuntimeException($e->getMessage());
-        } catch (InvalidStateException $e) {
-            // missing key
-            throw new InsufficientSetupException($e->getMessage());
-        } catch (UnsupportedAlgorithmExceptionNew $e) {
-            throw new UnsupportedAlgorithmException($e->getMessage());
+        } catch (\Throwable $e) {
+            throw ExceptionConverter::convert($e);
         }
     }
 }

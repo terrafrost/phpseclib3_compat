@@ -267,7 +267,7 @@ class SFTP extends SSH2
             return false;
         } catch (\Throwable $e) {
             $this->moveErrors();
-            throw $this->convertException($e, $name);
+            throw $this->convertException($e);
         }
     }
 
@@ -412,7 +412,7 @@ class SFTP extends SSH2
             throw new \BadFunctionCallException($e->getMessage());
         } catch (\Throwable $e) {
             $this->moveErrors();
-            throw $this->convertException($e, 'put');
+            throw $this->convertException($e);
         }
     }
 

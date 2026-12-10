@@ -14,9 +14,9 @@ declare(strict_types=1);
 
 namespace phpseclib3\Math\PrimeField;
 
+use phpseclib3\Common\ExceptionConverter;
 use phpseclib3\Math\BigInteger;
 use phpseclib3\Math\Common\FiniteField\Integer as Base;
-use phpseclib4\Exception\UnexpectedValueException;
 use phpseclib4\Math\BigInteger as BigIntegerNew;
 use phpseclib4\Math\PrimeField\Integer as IntegerNew;
 
@@ -144,16 +144,14 @@ class Integer extends Base
     }
 
     /**
-     * Runs a phpseclib 4 call, converting its exceptions to the ones phpseclib 3 threw
-     *
-     * phpseclib 3 threw \UnexpectedValueException when two Integers from different PrimeFields were used together
+     * Runs a phpseclib 4 call, converting its exceptions to phpseclib 3 exceptions
      */
     private static function translate(callable $func): mixed
     {
         try {
             return $func();
-        } catch (UnexpectedValueException $e) {
-            throw new \UnexpectedValueException($e->getMessage(), $e->getCode(), $e);
+        } catch (\Throwable $e) {
+            throw ExceptionConverter::convert($e);
         }
     }
 

@@ -29,10 +29,14 @@ declare(strict_types=1);
 
 namespace phpseclib3\Crypt;
 
+use phpseclib3\Common\ExceptionConverter;
 use phpseclib3\Crypt\Common\AsymmetricKey;
 use phpseclib3\Crypt\EC\{Parameters, PrivateKey, PublicKey};
 use phpseclib4\Crypt\{Hash as Hash2, EC as EC2};
-use phpseclib4\Exception\{BadMethodCallException, UnexpectedValueException};
+use phpseclib4\Exception\{
+    BadMethodCallException,
+    UnexpectedValueException
+};
 
 /**
  * Pure-PHP implementation of EC.
@@ -68,7 +72,7 @@ abstract class EC extends AsymmetricKey
                 // vice versa) whereas phpseclib 3 returns false
                 return false;
             }
-            throw static::convertKeyException($e, $name, $args, $this);
+            throw ExceptionConverter::convert($e);
         }
         if ($result instanceof EC2) {
             $temp = match ($result::class) {
@@ -98,7 +102,7 @@ abstract class EC extends AsymmetricKey
         try {
             $result = (static::newClass())::$name(...$args);
         } catch (\Throwable $e) {
-            throw static::convertKeyException($e, $name, $args);
+            throw ExceptionConverter::convert($e);
         }
         // this bit is needed for EC::createKey(), EC::loadFormat(), etc.
         if ($result instanceof EC2) {
