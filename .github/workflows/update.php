@@ -18,3 +18,7 @@ replaceFileContents('tests/Unit/File/X509/X509Test.php', "~self::setVar\\(new X5
 // these call phpseclib 3's private fetchURL() / testForIntermediate() methods, which phpseclib3_compat doesn't have since
 // phpseclib 4 does the URL fetching. phpseclib 4 has the same tests
 replaceFileContents('tests/Unit/File/X509/X509Test.php', '~ public function (testURLFetch\w+|testIntermediateURLFetchesShareTheTimeout)~', ' private function skip$1');
+// these set SSH2's internal properties and constants, which phpseclib3_compat's SSH2 doesn't have
+replaceFileContents('tests/Unit/Net/SSH2UnitTest.php', '~ public function (testChannelDataForUnopenedChannel|testChannelOpenTimeout)~', ' private function skip$1');
+// this builds its key with ASN1::encodeDER(), which phpseclib3_compat's ASN1 doesn't have. phpseclib 4 has the same test
+replaceFileContents('tests/Unit/Crypt/RSA/LoadKeyTest.php', '~ public function testPKCS8RC2CBCWithoutVersion~', ' private function skiptestPKCS8RC2CBCWithoutVersion');
